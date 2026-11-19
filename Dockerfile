@@ -1,4 +1,4 @@
-FROM nikolaik/python-nodejs:python3.10-nodejs20
+FROM nikolaik/python-nodejs:python3.12-nodejs20
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
