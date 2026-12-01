@@ -55,19 +55,24 @@ def dbb():
 async def sudo():
     global SUDOERS
     SUDOERS.add(config.OWNER_ID)
-    sudoersdb = mongodb.sudoers
-    sudoers = await sudoersdb.find_one({"sudo": "sudo"})
-    sudoers = [] if not sudoers else sudoers["sudoers"]
-    if config.OWNER_ID not in sudoers:
-        sudoers.append(config.OWNER_ID)
-        await sudoersdb.update_one(
-            {"sudo": "sudo"},
-            {"$set": {"sudoers": sudoers}},
-            upsert=True,
+    try:
+        sudoersdb = mongodb.sudoers
+        sudoers = await sudoersdb.find_one({"sudo": "sudo"})
+        sudoers = [] if not sudoers else sudoers["sudoers"]
+        if config.OWNER_ID not in sudoers:
+            sudoers.append(config.OWNER_ID)
+            await sudoersdb.update_one(
+                {"sudo": "sudo"},
+                {"$set": {"sudoers": sudoers}},
+                upsert=True,
+            )
+        if sudoers:
+            for user_id in sudoers:
+                SUDOERS.add(user_id)
+    except Exception as err:
+        LOGGER(__name__).warning(
+            f"MongoDB unreachable during sudo() init ({type(err).__name__}); continuing with OWNER_ID={config.OWNER_ID} in SUDOERS."
         )
-    if sudoers:
-        for user_id in sudoers:
-            SUDOERS.add(user_id)
     LOGGER(__name__).info(f"𝗦𝗨𝗗𝗢 𝗨𝗦𝗘𝗥 𝗗𝗢𝗡𝗘✨🎋.")
 
 
