@@ -14,9 +14,10 @@
 from typing import Dict, Union
 from motor.motor_asyncio import AsyncIOMotorClient as MongoCli
 from config import MONGO_DB_URI
+from SHUKLAMUSIC.core.mongo import ResilientDatabase
 
-mongo = MongoCli(MONGO_DB_URI, serverSelectionTimeoutMS=5000)
-db = mongo.SHUKLAMUSIC
+mongo = MongoCli(MONGO_DB_URI, serverSelectionTimeoutMS=2500) if MONGO_DB_URI else None
+db = ResilientDatabase(mongo.SHUKLAMUSIC if mongo is not None else None)
 
 coupledb = db.couple
 
