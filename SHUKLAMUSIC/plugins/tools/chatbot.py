@@ -26,7 +26,14 @@ _ERR  = e(5978715546865112655, "🚩")
 _BOOK = e(6073117703965511893, "💐")
 _BELL = e(4956290155326473271, "🔔")
 
-_GROQ_MODEL = "llama-3.3-70b-versatile"
+_GROQ_MODEL = "qwen/qwen3.8-27b"
+_GROQ_MODELS = [
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "allam-2-7b",
+    "llama-3.3-70b-versatile",
+]
 _GEMINI_MODEL = "gemini-3.6-flash"
 
 # ── Groq client (lazy) ───────────────────────────────────────────────────────
@@ -53,6 +60,15 @@ def _get_gemini():
         except Exception:
             pass
     return _gemini_client
+
+
+def _clean_ai_output(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+    if "<think>" in cleaned:
+        cleaned = cleaned.split("</think>")[-1].replace("<think>", "").strip()
+    return cleaned or text.strip()
 
 
 # ── Build system prompt ───────────────────────────────────────────────────────
@@ -163,19 +179,25 @@ async def ask_groq(user_text: str, user_context: str = "", about_context: str = 
     client = _get_groq()
     if not client:
         return None
-    try:
-        resp = await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": _build_system_prompt(user_context, about_context)},
-                {"role": "user",   "content": user_text},
-            ],
-            model=_GROQ_MODEL,
-            max_tokens=900,
-            temperature=0.9,
-        )
-        return resp.choices[0].message.content.strip()
-    except Exception:
-        return None
+    sys_prompt = _build_system_prompt(user_context, about_context)
+    for model_name in _GROQ_MODELS:
+        try:
+            resp = await client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user",   "content": user_text},
+                ],
+                model=model_name,
+                max_tokens=900,
+                temperature=0.85,
+            )
+            content = resp.choices[0].message.content or ""
+            cleaned = _clean_ai_output(content)
+            if cleaned:
+                return cleaned
+        except Exception:
+            continue
+    return None
 
 
 async def ask_gemini(user_text: str, user_context: str = "", about_context: str = "") -> str | None:
@@ -194,7 +216,7 @@ async def ask_gemini(user_text: str, user_context: str = "", about_context: str 
                 temperature=0.9,
             ),
         )
-        return response.text.strip() if response.text else None
+        return _clean_ai_output(response.text) if response.text else None
     except Exception:
         return None
 
@@ -236,6 +258,9 @@ CB_HELP = (
     f"║\n"
     f"║  {'🟢 ' + _ai_mode() if (GROQ_API_KEY or GEMINI_API_KEY) else '🟡 Keyword-only mode'}\n"
     f"║\n"
+    f"║  <b>🤖 Direct AI Commands (Group & DM):</b>\n"
+    f"║  <code>/ai &lt;question&gt;</code> or <code>/grok &lt;question&gt;</code> or <code>/ask &lt;question&gt;</code>\n"
+    f"║\n"
     f"║  <b>👤 Group Admin Commands:</b>\n"
     f"║  <code>/chatbot on</code>   — enable in this group\n"
     f"║  <code>/chatbot off</code>  — disable in this group\n"
@@ -259,7 +284,9 @@ CB_HELP = (
 # ── DB helpers ───────────────────────────────────────────────────────────────
 async def is_chatbot_enabled(chat_id: int) -> bool:
     doc = await chatbot_settings.find_one({"chat_id": chat_id})
-    return bool(doc and doc.get("enabled"))
+    if doc is None:
+        return True
+    return bool(doc.get("enabled", True))
 
 
 async def set_chatbot_enabled(chat_id: int, enabled: bool):
@@ -632,13 +659,55 @@ async def profiles_cmd(client, message: Message):
     )
 
 
+# ── Direct AI commands (/ai, /ask, /grok, /groq, /gpt) ───────────────────────
+@app.on_message(filters.command(["ai", "ask", "grok", "groq", "gpt"]) & ~BANNED_USERS)
+async def direct_ai_cmd(client, message: Message):
+    query = ""
+    if len(message.command) > 1:
+        query = message.text.split(None, 1)[1].strip()
+    elif message.reply_to_message and (message.reply_to_message.text or message.reply_to_message.caption):
+        query = (message.reply_to_message.text or message.reply_to_message.caption).strip()
+
+    if not query:
+        return await message.reply_text(
+            f"{_AI} <b>ʀᴏsᴜᴍɪ ᴀɪ (ɢʀᴏǫ)</b>\n\n"
+            "Usage: <code>/grok tum kaise ho?</code> or <code>/ai write a shayari</code>"
+        )
+
+    try:
+        await client.send_chat_action(message.chat.id, enums.ChatAction.TYPING)
+    except Exception:
+        pass
+
+    user_context = ""
+    about_context = ""
+    try:
+        if message.from_user:
+            user_context = await get_user_profile(message.from_user.id)
+        about_context = await _find_asked_profile(client, message)
+    except Exception:
+        pass
+
+    ai_reply = await ask_groq(query, user_context, about_context) if GROQ_API_KEY else None
+    if not ai_reply and GEMINI_API_KEY:
+        ai_reply = await ask_gemini(query, user_context, about_context)
+
+    if ai_reply:
+        try:
+            await message.reply_text(ai_reply, parse_mode=enums.ParseMode.MARKDOWN)
+        except Exception:
+            await message.reply_text(ai_reply)
+    else:
+        await message.reply_text("🤖 Hmm, kuch gadbad ho gayi abhi! Thodi der baad try karo 😅")
+
+
 # ── Auto-reply handler ────────────────────────────────────────────────────────
 @app.on_message(
-    filters.group & filters.text & ~filters.bot & ~BANNED_USERS,
+    (filters.group | filters.private) & filters.text & ~filters.bot & ~BANNED_USERS,
     group=20,
 )
 async def chatbot_auto_reply(client, message: Message):
-    if not message.text or message.text.startswith("/"):
+    if not message.text or message.text.startswith(("/", "!", ".")):
         return
 
     # Skip messages from the bot itself
@@ -649,8 +718,9 @@ async def chatbot_auto_reply(client, message: Message):
     except Exception:
         me = None
 
-    if not await is_chatbot_enabled(message.chat.id):
-        return
+    if message.chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+        if not await is_chatbot_enabled(message.chat.id):
+            return
 
     # Strip the bot mention from the text (if present)
     txt = message.text.strip()

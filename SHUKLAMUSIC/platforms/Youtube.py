@@ -436,62 +436,69 @@ async def _download_from_jiosaavn(title: str, target_path: str) -> bool:
     clean = _clean_search_title(title)
     if not clean:
         return False
-    # Primary keyword (first word >= 3 chars) must appear in Saavn song title to avoid mismatches
-    words = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", clean) if len(w) >= 3]
-    primary_word = words[0] if words else ""
+    words_raw = [w for w in re.findall(r"[A-Za-z0-9]+", clean) if len(w) >= 2]
+    words_low = [w.lower() for w in words_raw if len(w) >= 3]
+    primary_word = words_low[0] if words_low else ""
+
+    candidate_queries = []
+    if len(words_raw) >= 3:
+        candidate_queries.append(" ".join(words_raw[:3]))
+    if len(words_raw) >= 2:
+        q2 = " ".join(words_raw[:2])
+        if q2 not in candidate_queries:
+            candidate_queries.append(q2)
+    if clean not in candidate_queries:
+        candidate_queries.append(clean)
+
     try:
         headers = {"User-Agent": "Mozilla/5.0"}
         async with aiohttp.ClientSession(headers=headers) as session:
-            async with session.get(
-                "https://www.jiosaavn.com/api.php",
-                params={
-                    "__call": "search.getResults",
-                    "_format": "json",
-                    "_marker": "0",
-                    "api_version": "4",
-                    "ctx": "web6dot0",
-                    "q": clean,
-                    "p": "1",
-                    "n": "5",
-                },
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as resp:
-                if resp.status != 200:
-                    return False
-                data = _json.loads(await resp.text())
-            results = data.get("results") or []
-            for item in results:
-                stitle = (item.get("title") or "").lower()
-                if primary_word and primary_word not in stitle:
-                    continue
-                enc = (item.get("more_info") or {}).get("encrypted_media_url")
-                if not enc:
-                    continue
-                media_url = _decrypt_saavn_url(enc)
-                tmp_saavn = target_path + ".saavn"
+            for query_str in candidate_queries:
                 async with session.get(
-                    media_url,
-                    timeout=aiohttp.ClientTimeout(total=25),
-                ) as dresp:
-                    if dresp.status != 200:
-                        media_url = media_url.replace("_320.mp4", "_160.mp4")
-                        dresp = await session.get(
-                            media_url,
+                    "https://www.jiosaavn.com/api.php",
+                    params={
+                        "__call": "search.getResults",
+                        "_format": "json",
+                        "_marker": "0",
+                        "api_version": "4",
+                        "ctx": "web6dot0",
+                        "q": query_str,
+                        "p": "1",
+                        "n": "5",
+                    },
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    if resp.status != 200:
+                        continue
+                    data = _json.loads(await resp.text())
+                results = data.get("results") or []
+                for item in results:
+                    stitle = (item.get("title") or item.get("song") or "").lower()
+                    if primary_word and primary_word not in stitle:
+                        continue
+                    enc = (item.get("more_info") or {}).get("encrypted_media_url") or item.get("encrypted_media_url")
+                    if not enc:
+                        continue
+                    media_url = _decrypt_saavn_url(enc)
+                    tmp_saavn = target_path + ".saavn"
+                    for candidate_url in (media_url, media_url.replace("_320.mp4", "_160.mp4")):
+                        async with session.get(
+                            candidate_url,
                             timeout=aiohttp.ClientTimeout(total=25),
-                        )
-                    if dresp.status == 200:
-                        with open(tmp_saavn, "wb") as f:
-                            async for chunk in dresp.content.iter_chunked(131072):
-                                f.write(chunk)
-                        if os.path.exists(tmp_saavn) and os.path.getsize(tmp_saavn) > 50_000:
-                            os.replace(tmp_saavn, target_path)
-                            _LOGGER.info(f"[download_song] Downloaded via JioSaavn 320kbps: {clean}")
-                            return True
-                if os.path.exists(tmp_saavn):
-                    try:
-                        os.remove(tmp_saavn)
-                    except Exception:
-                        pass
+                        ) as dresp:
+                            if dresp.status == 200:
+                                with open(tmp_saavn, "wb") as f:
+                                    async for chunk in dresp.content.iter_chunked(131072):
+                                        f.write(chunk)
+                                if os.path.exists(tmp_saavn) and os.path.getsize(tmp_saavn) > 50_000:
+                                    os.replace(tmp_saavn, target_path)
+                                    _LOGGER.info(f"[download_song] Downloaded via JioSaavn 320kbps: {query_str}")
+                                    return True
+                    if os.path.exists(tmp_saavn):
+                        try:
+                            os.remove(tmp_saavn)
+                        except Exception:
+                            pass
     except Exception as exc:
         _LOGGER.warning(f"[download_song] JioSaavn fallback error for '{clean}': {exc}")
     return False
@@ -503,32 +510,37 @@ async def _download_from_soundcloud(title: str, target_path: str) -> bool:
         return False
     tmp_sc = target_path + ".sc"
     try:
-        sc_args = [
-            sys.executable, "-m", "yt_dlp",
-            "-f", "bestaudio/best",
-            "--concurrent-fragments", "8",
-            "--no-playlist",
-            "--no-check-certificate",
-            "--geo-bypass",
-            "-o", f"{tmp_sc}.%(ext)s",
-            f"scsearch1:{clean}",
-        ]
-        proc = await asyncio.create_subprocess_exec(
-            *sc_args,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=90)
-        for candidate in _glob.glob(tmp_sc + "*"):
-            if os.path.exists(candidate) and os.path.getsize(candidate) > 20_000:
-                os.replace(candidate, target_path)
-                _LOGGER.info(f"[download_song] Downloaded via SoundCloud fallback: {clean}")
-                return True
-        if proc.returncode != 0 and stderr_data:
-            _LOGGER.warning(
-                f"[download_song] SoundCloud yt-dlp exited {proc.returncode}: "
-                + stderr_data.decode(errors="replace")[-300:]
+        for search_spec, extra_flags in (
+            (f"scsearch4:{clean}", ["--match-filter", "duration > 45", "--max-downloads", "1"]),
+            (f"scsearch1:{clean}", []),
+        ):
+            sc_args = [
+                sys.executable, "-m", "yt_dlp",
+                "-f", "bestaudio/best",
+                "--concurrent-fragments", "8",
+                "--no-playlist",
+                "--no-check-certificate",
+                "--geo-bypass",
+                *extra_flags,
+                "-o", f"{tmp_sc}.%(ext)s",
+                search_spec,
+            ]
+            proc = await asyncio.create_subprocess_exec(
+                *sc_args,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
             )
+            _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=90)
+            for candidate in _glob.glob(tmp_sc + "*"):
+                if os.path.exists(candidate) and os.path.getsize(candidate) > 50_000:
+                    os.replace(candidate, target_path)
+                    _LOGGER.info(f"[download_song] Downloaded via SoundCloud fallback: {clean}")
+                    return True
+            if proc.returncode not in (0, 101) and stderr_data:
+                _LOGGER.warning(
+                    f"[download_song] SoundCloud yt-dlp exited {proc.returncode}: "
+                    + stderr_data.decode(errors="replace")[-300:]
+                )
     except Exception as exc:
         _LOGGER.warning(f"[download_song] SoundCloud fallback exception for '{clean}': {exc}")
     finally:

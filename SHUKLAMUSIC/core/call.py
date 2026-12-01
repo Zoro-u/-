@@ -99,15 +99,6 @@ class Call(PyTgCalls):
         video: bool,
         ffmpeg: str | None = None,
     ) -> types.MediaStream:
-        # Always pass -threads 0 so ffmpeg uses all available cores for
-        # decode/encode — reduces CPU bottleneck and streaming stutter.
-        # For video streams: force yuv420p pixel format to prevent
-        # blue/green color artifacts caused by incompatible color spaces.
-        if video:
-            base_flags = "-threads 0 -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p"
-        else:
-            base_flags = "-threads 0"
-        combined = f"{base_flags} {ffmpeg}" if ffmpeg else base_flags
         return types.MediaStream(
             media_path=source,
             audio_parameters=types.AudioQuality.HIGH,
@@ -118,7 +109,7 @@ class Call(PyTgCalls):
                 if video
                 else types.MediaStream.Flags.IGNORE
             ),
-            ffmpeg_parameters=combined,
+            ffmpeg_parameters=ffmpeg,
         )
 
     async def _play_on_assistant(
@@ -660,7 +651,6 @@ class Call(PyTgCalls):
                 elif isinstance(update, types.ChatUpdate):
                     if update.status in [
                         types.ChatUpdate.Status.KICKED,
-                        types.ChatUpdate.Status.LEFT_GROUP,
                         types.ChatUpdate.Status.CLOSED_VOICE_CHAT,
                     ]:
                         await self.stop_stream(update.chat_id)

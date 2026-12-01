@@ -136,12 +136,29 @@ async def _monitor_loop(chat_id: int):
     LOGGER.info(f"VCLogger: stopped monitoring chat {chat_id}")
 
 
+async def _resolve_vc_user_name(chat_id: int, user_id: int) -> str:
+    try:
+        user = await app.get_users(user_id)
+        if user and user.first_name:
+            return user.first_name
+    except Exception:
+        pass
+    try:
+        from SHUKLAMUSIC.utils.database import get_assistant
+        ub = await get_assistant(chat_id)
+        user = await ub.get_users(user_id)
+        if user and user.first_name:
+            return user.first_name
+    except Exception:
+        pass
+    return "Listener"
+
+
 async def _on_join(chat_id: int, user_id: int):
     # Record join time
     vc_join_times.setdefault(chat_id, {})[user_id] = datetime.now()
     try:
-        user = await app.get_users(user_id)
-        name = user.first_name or "Someone"
+        name = await _resolve_vc_user_name(chat_id, user_id)
         mention = f'<a href="tg://user?id={user_id}"><b>{to_small_caps(name)}</b></a>'
         msgs = [
             f"🎤 {mention} ᴊᴜsᴛ ᴊᴏɪɴᴇᴅ ᴛʜᴇ ᴠᴄ! ʟᴇᴛ's ᴍᴀᴋᴇ ɪᴛ ʟɪᴠᴇʟʏ 🎶",
@@ -162,8 +179,7 @@ async def _on_leave(chat_id: int, user_id: int):
         secs = int((datetime.now() - join_time).total_seconds())
         duration_str = _format_duration(secs)
     try:
-        user = await app.get_users(user_id)
-        name = user.first_name or "Someone"
+        name = await _resolve_vc_user_name(chat_id, user_id)
         mention = f'<a href="tg://user?id={user_id}"><b>{to_small_caps(name)}</b></a>'
         if duration_str:
             msgs = [

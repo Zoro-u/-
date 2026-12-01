@@ -73,65 +73,17 @@ def _next_start_media(user_id):
     return media
 
 
-@app.on_message(filters.command(["images", "setimg"]) & (filters.user(config.OWNER_ID) | SUDOERS))
-async def manage_bot_images(client, message: Message):
-    cmd = message.command[0].lower()
-    if cmd == "images" or (len(message.command) < 2 and not message.reply_to_message):
-        text = (
-            "🖼️ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ɪᴍᴀɢᴇ ᴍᴀɴᴀɢᴇʀ</b>\n\n"
-            f"• <b>start:</b> <code>{', '.join(config.START_MEDIA[:3])}</code> ({len(config.START_MEDIA)} items)\n"
-            f"• <b>ping:</b> <code>{config.PING_IMG_URL}</code>\n"
-            f"• <b>stats:</b> <code>{config.STATS_IMG_URL}</code>\n"
-            f"• <b>playlist:</b> <code>{config.PLAYLIST_IMG_URL}</code>\n"
-            f"• <b>stream:</b> <code>{config.STREAM_IMG_URL}</code>\n"
-            f"• <b>welcome:</b> <code>{config.WELCOME_BACKGROUND_URL}</code>\n"
-            f"• <b>game:</b> <code>{config.GAME_BACKGROUND_URL}</code>\n\n"
-            "<b>ᴄʜᴀɴɢᴇ ᴀɴʏ ɪᴍᴀɢᴇ:</b>\n"
-            "• <code>/setimg start https://files.catbox.moe/xxx.jpg</code> (comma-separated supported)\n"
-            "• <code>/setimg ping https://files.catbox.moe/xxx.mp4</code>\n"
-            "• <code>/setimg stats https://files.catbox.moe/xxx.jpg</code>\n"
-            "• <code>/setimg all https://files.catbox.moe/xxx.jpg</code>\n"
-            "• Or reply to any Photo/Video with <code>/setimg start</code> (auto-uploads to Catbox)!"
-        )
-        return await message.reply_text(text, disable_web_page_preview=True)
-
-    target = message.command[1].lower() if len(message.command) >= 2 else "start"
-    url_arg = message.command[2].strip() if len(message.command) >= 3 else ""
-
-    if not url_arg and message.reply_to_message:
-        rep = message.reply_to_message
-        if rep.photo or rep.video or rep.document or rep.animation:
-            status = await message.reply_text("⏳ ᴜᴘʟᴏᴀᴅɪɴɢ ᴍᴇᴅɪᴀ ᴛᴏ ᴄᴀᴛʙᴏx.ᴍᴏᴇ...")
-            dl_path = await rep.download()
-            try:
-                form = aiohttp.FormData()
-                form.add_field("reqtype", "fileupload")
-                form.add_field("fileToUpload", open(dl_path, "rb"), filename=os.path.basename(dl_path))
-                async with aiohttp.ClientSession() as session:
-                    async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
-                        if resp.status == 200:
-                            url_arg = (await resp.text()).strip()
-                await status.delete()
-            except Exception as e:
-                await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {e}")
-                return
-            finally:
-                if dl_path and os.path.exists(dl_path):
-                    os.remove(dl_path)
-        elif rep.text:
-            url_arg = rep.text.strip()
-
-    if not url_arg or not url_arg.startswith("http"):
-        return await message.reply_text("❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ ʟɪɴᴋ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ.")
-
-    urls = [u.strip() for u in url_arg.split(",") if u.strip().startswith("http")]
+def _apply_bot_images(target: str, urls: list[str]):
+    if not urls:
+        return
     first_url = urls[0]
-
     if target in ("start", "all"):
-        config.START_MEDIA = urls
-        YUMI_PICS[:] = urls
+        config.START_MEDIA = list(urls)
+        YUMI_PICS[:] = list(urls)
         config.START_IMG_URL = first_url
-        config.START_PICS = [u for u in urls if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or urls
+        non_video = [u for u in urls if not u.lower().endswith((".mp4", ".m4v", ".mov"))]
+        if non_video:
+            config.START_PICS = non_video
     if target in ("ping", "all"):
         config.PING_IMG_URL = first_url
         config.PING_VIDEO_URL = first_url
@@ -148,9 +100,126 @@ async def manage_bot_images(client, message: Message):
     if target in ("game", "all"):
         config.GAME_BACKGROUND_URL = first_url
 
+
+async def _load_saved_bot_images():
+    try:
+        from SHUKLAMUSIC.core.mongo import mongodb
+        async for doc in mongodb.bot_images.find({}):
+            t = doc.get("target")
+            u = doc.get("urls") or []
+            if t and u:
+                _apply_bot_images(t, u)
+    except Exception:
+        pass
+
+
+asyncio.create_task(_load_saved_bot_images())
+
+
+@app.on_message(filters.command(["images", "setimg"]) & (filters.user(config.OWNER_ID) | SUDOERS))
+async def manage_bot_images(client, message: Message):
+    raw_text = (message.text or message.caption or "").strip()
+    parts = raw_text.split()
+    cmd = parts[0].lstrip("/").split("@")[0].lower() if parts else "images"
+
+    has_own_media = bool(message.photo or message.video or message.document or message.animation)
+    has_reply = bool(message.reply_to_message)
+
+    if cmd == "images" or (len(parts) < 2 and not has_reply and not has_own_media):
+        text = (
+            "🖼️ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ɪᴍᴀɢᴇ ᴍᴀɴᴀɢᴇʀ</b>\n\n"
+            f"• <b>start:</b> <code>{', '.join(config.START_MEDIA[:3])}</code> ({len(config.START_MEDIA)} items)\n"
+            f"• <b>ping:</b> <code>{config.PING_IMG_URL}</code>\n"
+            f"• <b>stats:</b> <code>{config.STATS_IMG_URL}</code>\n"
+            f"• <b>playlist:</b> <code>{config.PLAYLIST_IMG_URL}</code>\n"
+            f"• <b>stream:</b> <code>{config.STREAM_IMG_URL}</code>\n"
+            f"• <b>welcome:</b> <code>{config.WELCOME_BACKGROUND_URL}</code>\n"
+            f"• <b>game:</b> <code>{config.GAME_BACKGROUND_URL}</code>\n\n"
+            "<b>ᴄʜᴀɴɢᴇ ᴀɴʏ ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ:</b>\n"
+            "• <code>/setimg start https://files.catbox.moe/xxx.mp4</code>\n"
+            "• <code>/setimg ping https://files.catbox.moe/xxx.mp4</code>\n"
+            "• <code>/setimg stats https://files.catbox.moe/xxx.jpg</code>\n"
+            "• <code>/setimg all https://files.catbox.moe/xxx.jpg</code>\n"
+            "• Or reply to any Photo/Video/Link or send Photo/Video with caption <code>/setimg start</code>!"
+        )
+        return await message.reply_text(text)
+
+    valid_targets = {"start", "ping", "stats", "playlist", "stream", "welcome", "game", "all"}
+    target = "start"
+    url_arg = ""
+
+    if len(parts) >= 2:
+        if parts[1].lower() in valid_targets:
+            target = parts[1].lower()
+            if len(parts) >= 3:
+                url_arg = " ".join(parts[2:]).strip()
+        elif parts[1].startswith("http"):
+            target = "start"
+            url_arg = " ".join(parts[1:]).strip()
+
+    # Check if a media file was either replied to OR sent directly with caption /setimg
+    media_msg = None
+    if not url_arg:
+        rep = message.reply_to_message
+        if rep and (rep.photo or rep.video or rep.document or rep.animation):
+            media_msg = rep
+        elif has_own_media:
+            media_msg = message
+
+    if media_msg is not None:
+        status = await message.reply_text("⏳ ᴜᴘʟᴏᴀᴅɪɴɢ ᴍᴇᴅɪᴀ ᴛᴏ ᴄᴀᴛʙᴏx.ᴍᴏᴇ...")
+        dl_path = await media_msg.download()
+        try:
+            form = aiohttp.FormData()
+            form.add_field("reqtype", "fileupload")
+            with open(dl_path, "rb") as fh:
+                file_bytes = fh.read()
+            form.add_field("fileToUpload", file_bytes, filename=os.path.basename(dl_path))
+            async with aiohttp.ClientSession() as session:
+                async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
+                    if resp.status == 200:
+                        url_arg = (await resp.text()).strip()
+            await status.delete()
+        except Exception as e:
+            await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {e}")
+            return
+        finally:
+            if dl_path and os.path.exists(dl_path):
+                os.remove(dl_path)
+
+    # Extract URLs from reply text, reply caption, quote, or message text
+    if not url_arg:
+        candidates = []
+        if message.reply_to_message:
+            candidates.append(message.reply_to_message.text or "")
+            candidates.append(message.reply_to_message.caption or "")
+        quote_obj = getattr(message, "quote", None)
+        if quote_obj and getattr(quote_obj, "text", None):
+            candidates.append(quote_obj.text)
+        candidates.append(raw_text)
+        found = re.findall(r"https?://[^\s,<>\"']+", " ".join(candidates))
+        if found:
+            url_arg = ",".join(found)
+
+    urls = re.findall(r"https?://[^\s,<>\"']+", url_arg)
+    if not urls:
+        return await message.reply_text(
+            "❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ ʟɪɴᴋ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ."
+        )
+
+    _apply_bot_images(target, urls)
+    try:
+        from SHUKLAMUSIC.core.mongo import mongodb
+        await mongodb.bot_images.update_one(
+            {"target": target},
+            {"$set": {"target": target, "urls": urls}},
+            upsert=True,
+        )
+    except Exception:
+        pass
+
     await message.reply_text(
-        f"✅ <b>Updated <code>{target}</code> image(s) successfully!</b>\n🔗 <code>{url_arg}</code>",
-        disable_web_page_preview=True,
+        f"✅ <b>Updated <code>{target}</code> media successfully!</b>\n🔗 <code>{', '.join(urls)}</code>"
     )
 
 

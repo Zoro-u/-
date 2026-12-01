@@ -31,8 +31,25 @@ if sys.platform != "win32":
 
 from pyrogram import Client, errors
 from pyrogram.enums import ChatMemberStatus
+from pyrogram.types import LinkPreviewOptions, Message
 import config
 from ..logging import LOGGER
+
+# Compatibility shim for Kurigram 2.2+ where Message.reply/reply_text/edit/edit_text
+# replaced `disable_web_page_preview` with `link_preview_options`.
+for _method_name in ("reply", "reply_text", "edit", "edit_text"):
+    _orig_method = getattr(Message, _method_name, None)
+    if _orig_method and not getattr(_orig_method, "_dwp_patched", False):
+        def _make_dwp_wrapper(fn):
+            async def _wrapped(self, *args, **kwargs):
+                if "disable_web_page_preview" in kwargs:
+                    dwp = kwargs.pop("disable_web_page_preview")
+                    if dwp is not None and "link_preview_options" not in kwargs:
+                        kwargs["link_preview_options"] = LinkPreviewOptions(is_disabled=bool(dwp))
+                return await fn(self, *args, **kwargs)
+            _wrapped._dwp_patched = True
+            return _wrapped
+        setattr(Message, _method_name, _make_dwp_wrapper(_orig_method))
 
 
 class SHUKLA(Client):

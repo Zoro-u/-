@@ -73,7 +73,7 @@ SUPPORT_CHAT = getenv(
 )  # My home button
 
 # Assistant settings
-AUTO_LEAVING_ASSISTANT = getenv("AUTO_LEAVING_ASSISTANT", "True")
+AUTO_LEAVING_ASSISTANT = getenv("AUTO_LEAVING_ASSISTANT", "False")
 AUTO_LEAVE_ASSISTANT_TIME = int(getenv("ASSISTANT_LEAVE_TIME", "9000"))
 
 
@@ -128,13 +128,7 @@ SHASHANK_IMG = getenv("SHASHANK_IMG", "https://files.catbox.moe/ky6ln3.jpg").spl
 
 # Rotating start media (used by the /start command)
 _DEFAULT_START_MEDIA = [
-    "https://files.catbox.moe/xsghmf.jpg",
-    "https://files.catbox.moe/ggza0a.jpg",
-    "https://files.catbox.moe/4gyln0.jpg",
-    "https://files.catbox.moe/c5b50w.jpg",
-    "https://files.catbox.moe/nvx4g6.jpg",
-    "https://files.catbox.moe/anxzbv.mp4",
-    "https://files.catbox.moe/0j1ni8.mp4",
+    "https://files.catbox.moe/etnbbi.mp4",
 ]
 START_MEDIA = (
     [u.strip() for u in getenv("START_MEDIA", "").split(",") if u.strip()]
@@ -142,7 +136,11 @@ START_MEDIA = (
     else list(_DEFAULT_START_MEDIA)
 )
 # Existing help/reload handlers send photo messages only.
-START_PICS = [u for u in START_MEDIA if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or START_MEDIA[:5]
+START_PICS = [u for u in START_MEDIA if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or [
+    "https://files.catbox.moe/xsghmf.jpg",
+    "https://files.catbox.moe/ggza0a.jpg",
+    "https://files.catbox.moe/4gyln0.jpg",
+]
 
 PING_VIDEO_URL = getenv("PING_VIDEO_URL", "https://files.catbox.moe/bdqzje.mp4")
 
