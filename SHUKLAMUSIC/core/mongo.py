@@ -71,6 +71,18 @@ class ResilientCollection:
         self._col = real_col
         self._state = state
         self._mem = []
+        self._subcols = {}
+
+    def __getitem__(self, name):
+        if name not in self._subcols:
+            sub_real = self._col[name] if self._col is not None else None
+            self._subcols[name] = ResilientCollection(sub_real, self._state)
+        return self._subcols[name]
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return self.__getitem__(name)
 
     def _should_try_remote(self):
         if self._col is None:
