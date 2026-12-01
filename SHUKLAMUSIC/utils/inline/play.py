@@ -106,16 +106,8 @@ def stream_markup_timer(_, chat_id, played, dur, videoid=None, autoplay=False):
             ),
         ],
     ]
-    # Download row for autoplay songs — preserved during timer ticks
-    if autoplay and videoid and videoid not in {"telegram", "soundcloud"}:
-        buttons.append([
-            InlineKeyboardButton(
-                text="⬇️ ᴛᴀᴘ ᴛᴏ ᴅᴏᴡɴʟᴏᴀᴅ sᴏɴɢ",
-                url=f"https://t.me/{app.username}?start=dl_{videoid}_a",
-                style=ButtonStyle.SUCCESS,
-                icon_custom_emoji_id=5309984423003823246,
-            ),
-        ])
+    # Download row — always offers BOTH audio and video (also for autoplay songs)
+    buttons.extend(_dl_buttons(app.username, videoid))
     buttons += [
         [
             InlineKeyboardButton(

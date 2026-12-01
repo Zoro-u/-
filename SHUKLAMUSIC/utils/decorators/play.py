@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+import config
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import (
     ChatAdminRequired,
@@ -121,13 +122,18 @@ def PlayWrapper(command):
                 else:
                     if message.from_user.id not in admins:
                         return await message.reply_text(_["play_4"])
-        if message.command[0][0] == "v":
+        # ── Video detection (safe for every command spelling) ──
+        #   vplay / cvplay / vplayforce / cvplayforce  → video
+        #   play  / cplay  / playforce / cplayforce    → audio
+        #   "-v" flag anywhere in the text             → video
+        #   replying to a video/document               → video
+        _cmd = (message.command[0] or "").lower()
+        if _cmd.startswith("v") or _cmd.startswith("cv") or "-v" in (message.text or ""):
+            video = True
+        elif video_telegram is not None:
             video = True
         else:
-            if "-v" in message.text:
-                video = True
-            else:
-                video = True if message.command[0][1] == "v" else None
+            video = None
         if message.command[0][-1] == "e":
             if not await is_active_chat(chat_id):
                 return await message.reply_text(_["play_16"])

@@ -16,7 +16,7 @@ from random import randint
 from typing import Union
 from pyrogram.types import InlineKeyboardMarkup
 import config
-from SHUKLAMUSIC import Carbon, YouTube, app
+from SHUKLAMUSIC import LOGGER, Carbon, YouTube, app
 from SHUKLAMUSIC.core.call import SHUKLA
 from SHUKLAMUSIC.misc import db
 from SHUKLAMUSIC.utils.database import add_active_video_chat, is_active_chat
@@ -157,10 +157,36 @@ async def stream(
             file_path, direct = await YouTube.download(
                 vidid, mystic, videoid=True, video=status
             )
-        except:
+        except Exception as e:
+            LOGGER(__name__).error(
+                f"[stream/youtube] download failed for {vidid} (video={status}): "
+                f"{type(e).__name__}: {e}"
+            )
             raise AssistantErr(_["play_14"])
         if not file_path:
+            LOGGER(__name__).error(
+                f"[stream/youtube] download returned no file for {vidid} (video={status})"
+            )
             raise AssistantErr(_["play_14"])
+        if status:
+            # Video requested: make sure we really got a playable video container.
+            # If only audio came back, the VC would show a black screen / no video,
+            # so fall back to audio mode with a clear log instead of silently failing.
+            if not str(file_path).lower().endswith((".mp4", ".mkv", ".webm")):
+                LOGGER(__name__).warning(
+                    f"[stream/youtube] video requested but got non-video file "
+                    f"{file_path!r} for {vidid} — falling back to audio-only stream"
+                )
+                status = None
+                video = False
+            else:
+                LOGGER(__name__).info(
+                    f"[stream/youtube] video stream ready for {vidid}: {file_path}"
+                )
+        else:
+            LOGGER(__name__).info(
+                f"[stream/youtube] audio stream ready for {vidid}: {file_path}"
+            )
         if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,

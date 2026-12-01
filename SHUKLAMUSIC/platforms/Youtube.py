@@ -1126,9 +1126,19 @@ class YouTubeAPI:
             else:
                 downloaded_file = await download_song(link, title_hint=th)
             if downloaded_file:
+                _LOGGER.info(
+                    f"[YouTube.download] ok | video={bool(video)} | {downloaded_file}"
+                )
                 return downloaded_file, True
+            _LOGGER.warning(
+                f"[YouTube.download] no file | video={bool(video)} | link={link}"
+            )
             return None, False
-        except Exception:
+        except Exception as e:
+            _LOGGER.error(
+                f"[YouTube.download] exception | video={bool(video)} | link={link} | "
+                f"{type(e).__name__}: {e}"
+            )
             return None, False
 
 

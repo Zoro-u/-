@@ -5,7 +5,7 @@ import re
 import asyncio
 from pyrogram import filters, enums
 from pyrogram.types import Message
-from SHUKLAMUSIC import app
+from SHUKLAMUSIC import LOGGER, app
 from SHUKLAMUSIC.core.mongo import mongodb
 from SHUKLAMUSIC.misc import SUDOERS
 from config import BANNED_USERS, GEMINI_API_KEY, OWNER_ID, GROQ_API_KEY
@@ -91,7 +91,7 @@ def _build_system_prompt(user_context: str = "", about_context: str = "") -> str
         )
 
     return (
-        "Tum ek real insaan ki tarah ho — tumhara naam hai 'Rosumi Personal AI Assistant', "
+        "Tum ek real insaan ki tarah ho — tumhara naam hai 'Rosumi Music Assistant', "
         "lekin tum ek insaan ki tarah baatein karte ho, sochte ho, feel karte ho. "
         "22 saal ki energy, Delhi wala vibe. "
         "Freelance karta hai — Python, bots, web stuff. "
@@ -103,9 +103,9 @@ def _build_system_prompt(user_context: str = "", about_context: str = "") -> str
         "🚫 SABSE ZAROORI RULE — KABHI MAT TODNA:\n"
         "• Tu ek unique AI assistant hai lekin insaan ki tarah baat karta hai — kabhi robotic mat ban.\n"
         "• Agar koi puche 'tumhara naam kya hai?' ya 'who are you?' — clearly bolo: "
-        "'Main hoon Rosumi Personal AI Assistant (Powered by Dark Paradise) 😊' — proudly batao, lekin tone insaan jaisi rakho.\n"
+        "'Main hoon Rosumi Music Assistant (Powered by Dark Paradise) 😊' — proudly batao, lekin tone insaan jaisi rakho.\n"
         "• Agar koi puche 'are you a bot?' ya 'are you AI?' ya 'ChatGPT ho kya?' — "
-        "bol do 'Haan main ek AI assistant hoon — Rosumi Personal AI Assistant! "
+        "bol do 'Haan main ek AI assistant hoon — Rosumi Music Assistant! "
         "But baat toh insaan jaisi hi karta hoon na 😄'. Natural raho, defensive mat ho.\n"
         "• 'As an AI I cannot...', 'I don't have feelings', 'I am just a language model' — "
         "ye phrases bilkul mat bolna. Hamesha feelings aur opinions rakhta hai.\n\n"
@@ -234,12 +234,18 @@ def _ai_mode() -> str:
 # ── Design helpers ───────────────────────────────────────────────────────────
 def _on_msg():
     return (
-        f"╔══「 {_AI} <b>CHATBOT ACTIVATED</b> 」\n"
-        f"║\n"
-        f"║  {_STAR} Mode  : {_ai_mode()}\n"
-        f"║  {_BELL} Status : <b>Online & Listening</b>\n"
-        f"║\n"
-        f"╚═══ ✨ <i>Ab group mein kuch bhi likho, main sunuunga! 😊</i>"
+        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
+        f"   {_AI} <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b>\n"
+        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
+        f"✨ <b>ᴄʜᴀᴛʙᴏᴛ ᴀᴄᴛɪᴠᴀᴛᴇᴅ</b> ✨\n\n"
+        "┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
+        f"┃  {_STAR} <b>ᴍᴏᴅᴇ</b>    : {_ai_mode()}\n"
+        f"┃  {_BELL} <b>sᴛᴀᴛᴜs</b>  : <b>ᴏɴʟɪɴᴇ & ʟɪsᴛᴇɴɪɴɢ</b>\n"
+        f"┃  {_BOOK} <b>ʀᴇᴘʟʏ</b>   : <b>ɪɴsᴛᴀɴᴛ</b>\n"
+        "┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+        "💬 <i>ᴀʙ ɢʀᴏᴜᴘ ᴍᴇɪɴ ᴋᴜᴄʜ ʙʜɪ ʟɪᴋʜᴏ —</i>\n"
+        "   <i>ᴍᴀɪɴ sᴜɴᴜɴɢᴀ ᴀᴜʀ ʀᴇᴘʟʏ ᴋᴀʀᴜɴɢᴀ 😊</i>\n\n"
+        "❤️‍🔥 <b>ᴘᴏᴡᴇʀᴇᴅ ʙʏ ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ</b>"
     )
 
 
@@ -387,6 +393,19 @@ async def chatbot_toggle_cmd(client, message: Message):
         return await message.reply_text(f"{_ERR} Only admins can toggle the chatbot.")
     state = args[1].lower() == "on"
     await set_chatbot_enabled(message.chat.id, state)
+    LOGGER(__name__).info(
+        f"[chatbot] chat={message.chat.id} → {'ON' if state else 'OFF'} "
+        f"by {getattr(message.from_user, 'id', None)}"
+    )
+    try:
+        from SHUKLAMUSIC.utils.logger import action_logs
+        await action_logs(
+            message,
+            "🤖 ᴄʜᴀᴛʙᴏᴛ",
+            f"toggled → {'ON' if state else 'OFF'}",
+        )
+    except Exception:
+        pass
     await message.reply_text(_on_msg() if state else _off_msg())
 
 

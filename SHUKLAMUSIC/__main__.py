@@ -62,6 +62,16 @@ async def init():
         LOGGER(__name__).error("String Session Not Filled, Please Fill A Pyrogram Session")
         exit()
     await sudo()
+    # ── Enable the action logger by default so every play/settings/download
+    #    /autoplay/chatbot action lands in the log channel. Admins can still
+    #    turn it off with /logger disable.
+    try:
+        from SHUKLAMUSIC.utils.database import add_on, is_on_off
+        if config.LOGGER_ID and not await is_on_off(2):
+            await add_on(2)
+            LOGGER("SHUKLAMUSIC").info("Logger enabled by default (on_off=2).")
+    except Exception as e:
+        LOGGER("SHUKLAMUSIC").warning(f"Could not enable default logger: {e}")
     try:
         users = await get_gbanned()
         for user_id in users:

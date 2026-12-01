@@ -13,6 +13,7 @@
 # -----------------------------------------------
 from pyrogram import filters
 from SHUKLAMUSIC.utils.admin_check import admin_check
+from SHUKLAMUSIC.misc import SUDOERS as SUDO_USERS
 
 USE_AS_BOT = True
 

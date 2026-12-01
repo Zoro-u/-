@@ -1,6 +1,7 @@
 import asyncio
 import os
 import random
+import re
 import html
 import time
 import json as _json
@@ -18,7 +19,7 @@ from pyrogram.types import (
 import yt_dlp
 
 import config
-from SHUKLAMUSIC import app
+from SHUKLAMUSIC import LOGGER, app
 from SHUKLAMUSIC.misc import _boot_, SUDOERS
 from SHUKLAMUSIC.plugins.sudo.sudoers import sudoers_list
 from SHUKLAMUSIC.utils import bot_sys_stats
@@ -49,6 +50,7 @@ from SHUKLAMUSIC.utils.inline import help_pannel, private_panel, start_panel
 from config import BANNED_USERS
 from strings import get_string
 from SHUKLAMUSIC.utils.branding import BRAND_NAME, BRAND_LINK, POWERED_BY
+from SHUKLAMUSIC.utils.logger import action_logs
 
 # ================================
 #        DATABASE SETUP
@@ -526,16 +528,52 @@ async def start_pm(client, message: Message, _):
                 powered = f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>"
                 yt_url  = f"https://www.youtube.com/watch?v={vidid}"
 
+                if not vidid or len(vidid) < 3:
+                    await m.edit_text("❌ ɪɴᴠᴀʟɪᴅ ᴠɪᴅᴇᴏ ɪᴅ. ᴛʀʏ ᴀɢᴀɪɴ.")
+                    return
+
+                LOGGER(__name__).info(
+                    f"[dl_] user={getattr(message.from_user, 'id', None)} "
+                    f"vidid={vidid} type={dl_type}"
+                )
+                try:
+                    await action_logs(
+                        message,
+                        "⬇️ ᴅᴏᴡɴʟᴏᴀᴅ",
+                        f"vidid={vidid} type={'video' if dl_type == 'v' else 'audio'}",
+                    )
+                except Exception:
+                    pass
+
                 if dl_type == "v":
                     out_file = await download_video(yt_url)
                 else:
                     out_file = await download_song(yt_url)
 
                 if not out_file or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
-                    await m.edit_text("❌ ᴅᴏᴡɴʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
-                    return
+                    LOGGER(__name__).warning(
+                        f"[dl_] download returned nothing | vidid={vidid} "
+                        f"type={dl_type} out={out_file!r}"
+                    )
+                    # Video failed but audio may still work → graceful fallback
+                    if dl_type == "v":
+                        try:
+                            await m.edit_text("⚠️ ᴠɪᴅᴇᴏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ, sᴇɴᴅɪɴɢ ᴀᴜᴅɪᴏ ɪɴsᴛᴇᴀᴅ...")
+                            out_file = await download_song(yt_url)
+                            dl_type = "a"
+                        except Exception:
+                            out_file = None
+                    if not out_file or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
+                        await m.edit_text(
+                            "❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ ᴏʀ ᴜsᴇ ᴀ ᴅɪғғᴇʀᴇɴᴛ sᴏɴɢ."
+                        )
+                        return
 
-                await m.delete()
+                try:
+                    await m.delete()
+                except Exception:
+                    pass
+
                 if dl_type == "v":
                     await app.send_video(
                         chat_id=message.chat.id,
@@ -549,9 +587,19 @@ async def start_pm(client, message: Message, _):
                         audio=out_file,
                         caption=f"🎵 <b>HD ᴀᴜᴅɪᴏ — ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
                     )
-            except Exception:
+                LOGGER(__name__).info(
+                    f"[dl_] delivered | vidid={vidid} type={dl_type} file={out_file}"
+                )
+            except Exception as e:
+                LOGGER(__name__).error(
+                    f"[dl_] failed | name={name} | {type(e).__name__}: {e}"
+                )
                 try:
-                    await m.edit_text("❌ ᴅᴏᴡɴʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
+                    await m.edit_text(
+                        "❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ.\n"
+                        f"<code>{type(e).__name__}: {str(e)[:200]}</code>\n\n"
+                        "ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ."
+                    )
                 except Exception:
                     pass
     else:

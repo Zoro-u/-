@@ -99,16 +99,42 @@ class Call(PyTgCalls):
         video: bool,
         ffmpeg: str | None = None,
     ) -> types.MediaStream:
+        # NOTE:
+        #   For video playback we must *force* the video track (REQUIRED).
+        #   AUTO_DETECT silently drops the video track on some ntgcalls builds
+        #   when the container/probe is not 100% recognised, which is exactly
+        #   why /vplay used to play audio only.
+        # Only force the video track when the source can actually carry video.
+        # Forcing REQUIRED on an audio-only file makes ntgcalls raise
+        # NoVideoSourceFound, so we degrade gracefully instead.
+        _src = str(source or "").lower().split("?")[0]
+        _video_exts = (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".ts", ".flv", ".avi")
+        _is_video_src = _src.startswith(("http://", "https://")) or _src.endswith(_video_exts)
+        if video and _is_video_src:
+            video_flags = types.MediaStream.Flags.REQUIRED
+        elif video:
+            video_flags = types.MediaStream.Flags.IGNORE
+            LOGGER(__name__).warning(
+                f"[stream] video requested but source is not a video container "
+                f"({source!r}) — streaming audio only"
+            )
+        else:
+            video_flags = types.MediaStream.Flags.IGNORE
+        try:
+            LOGGER(__name__).info(
+                "Building media stream | video=%s | flags=%s | src=%s",
+                bool(video),
+                video_flags,
+                source,
+            )
+        except Exception:
+            pass
         return types.MediaStream(
             media_path=source,
             audio_parameters=types.AudioQuality.HIGH,
             video_parameters=types.VideoQuality.FHD_1080p,
             audio_flags=types.MediaStream.Flags.REQUIRED,
-            video_flags=(
-                types.MediaStream.Flags.AUTO_DETECT
-                if video
-                else types.MediaStream.Flags.IGNORE
-            ),
+            video_flags=video_flags,
             ffmpeg_parameters=ffmpeg,
         )
 
@@ -357,7 +383,12 @@ class Call(PyTgCalls):
             await auto_clean(popped)
             if not check:
                 # ── Autoplay: queue a related track instead of leaving ──
-                if await get_autoplay(chat_id) and popped:
+                _ap_on = await get_autoplay(chat_id)
+                LOGGER(__name__).info(
+                    f"[autoplay] queue empty | chat={chat_id} | enabled={_ap_on} | "
+                    f"popped={bool(popped)}"
+                )
+                if _ap_on and popped:
                     try:
                         last_title = popped.get("title", "")
                         last_vidid = popped.get("vidid", "")
@@ -367,8 +398,16 @@ class Call(PyTgCalls):
                         played_ids = await get_autoplay_history(chat_id)
                         # Prefer Radio-playlist related songs; fall back to title search
                         details, new_vidid = await YouTube.related_track(last_vidid, played_ids=played_ids)
+                        LOGGER(__name__).info(
+                            f"[autoplay] related_track({last_vidid}) → {new_vidid!r} "
+                            f"(found={bool(details)})"
+                        )
                         if not details and last_title:
                             details, new_vidid = await YouTube.track(last_title)
+                            LOGGER(__name__).info(
+                                f"[autoplay] title fallback({last_title!r}) → {new_vidid!r} "
+                                f"(found={bool(details)})"
+                            )
                         if details and new_vidid and new_vidid != last_vidid and new_vidid not in played_ids:
                             from SHUKLAMUSIC.utils.stream.queue import put_queue
                             # Inherit video/audio mode from the song that just ended
@@ -385,6 +424,11 @@ class Call(PyTgCalls):
                             db[chat_id] = []
                             ap_stream = self._build_stream(file_path, video=autoplay_video)
                             await self._play_on_assistant(client, chat_id, ap_stream)
+                            LOGGER(__name__).info(
+                                f"[autoplay] ▶ now playing {new_vidid} "
+                                f"({details['title']}) in chat {chat_id} "
+                                f"| mode={'video' if autoplay_video else 'audio'}"
+                            )
                             await put_queue(
                                 chat_id,
                                 original_chat_id,
@@ -487,7 +531,18 @@ class Call(PyTgCalls):
                     videoid=True,
                     video=video,
                 )
-            except Exception:
+            except Exception as e:
+                LOGGER(__name__).error(
+                    f"[change_stream] download failed for {videoid}: "
+                    f"{type(e).__name__}: {e}"
+                )
+                return await mystic.edit_text(
+                    _["call_6"], disable_web_page_preview=True
+                )
+            if not file_path:
+                LOGGER(__name__).error(
+                    f"[change_stream] download returned no file for {videoid}"
+                )
                 return await mystic.edit_text(
                     _["call_6"], disable_web_page_preview=True
                 )

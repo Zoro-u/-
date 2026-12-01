@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+import config
 from pyrogram import filters
 from pyrogram.enums import ButtonStyle
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
@@ -189,6 +190,23 @@ async def del_back_playlist(client, CallbackQuery, _):
         state = await get_autoplay(chat_id)
         new_state = not state
         await set_autoplay(chat_id, new_state)
+        try:
+            from SHUKLAMUSIC import LOGGER as _LOGGER
+            _LOGGER(__name__).info(
+                f"[autoplay] chat={chat_id} toggled -> {new_state} "
+                f"by user={getattr(CallbackQuery.from_user, 'id', None)}"
+            )
+        except Exception:
+            pass
+        try:
+            from SHUKLAMUSIC.utils.logger import action_logs
+            await action_logs(
+                CallbackQuery.message,
+                "❤️‍🔥 ᴀᴜᴛᴏᴘʟᴀʏ",
+                f"toggled → {'ON' if new_state else 'OFF'}",
+            )
+        except Exception:
+            pass
         try:
             await CallbackQuery.answer()
         except Exception:
