@@ -19,6 +19,7 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQ
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from pyrogram.types import ChatPermissions
 from SHUKLAMUSIC.mongo.nightmodedb import nightdb, nightmode_on, nightmode_off, get_nightchats 
+import config
 
 
 CLOSE_CHAT = ChatPermissions(
@@ -51,7 +52,7 @@ buttons = InlineKeyboardMarkup(
 @app.on_message(filters.command("nightmode") & filters.group)
 async def _nightmode(_, message):
     return await message.reply_photo(
-        photo="https://telegra.ph//file/06649d4d0bbf4285238ee.jpg",
+        photo=config.NIGHTMODE_IMG_URL,
         caption="**ᴄʟɪᴄᴋ ᴏɴ ᴛʜᴇ ʙᴇʟᴏᴡ ʙᴜᴛᴛᴏɴ ᴛᴏ ᴇɴᴀʙʟᴇ ᴏʀ ᴅɪsᴀʙʟᴇ ɴɪɢʜᴛᴍᴏᴅᴇ ɪɴ ᴛʜɪs ᴄʜᴀᴛ.**",
         reply_markup=buttons
     )
@@ -97,7 +98,7 @@ async def start_nightmode():
         try:
             await app.send_photo(
                 chat_id,
-                photo="https://telegra.ph//file/06649d4d0bbf4285238ee.jpg",
+                photo=config.NIGHTMODE_IMG_URL,
                 caption="**ᴍᴀʏ ᴛʜᴇ ᴀɴɢᴇʟs ғʀᴏᴍ ʜᴇᴀᴠᴇɴ ʙʀɪɴɢ ᴛʜᴇ sᴡᴇᴇᴛᴇsᴛ ᴏғ ᴀʟʟ ᴅʀᴇᴀᴍs ғᴏʀ ʏᴏᴜ. ᴍᴀʏ ʏᴏᴜ ʜᴀᴠᴇ ʟᴏɴɢ ᴀɴᴅ ʙʟɪssғᴜʟ sʟᴇᴇᴘ ғᴜʟʟ ᴏғ ʜᴀᴘᴘʏ ᴅʀᴇᴀᴍs.\n\nɢʀᴏᴜᴘ ɪs ᴄʟᴏsɪɴɢ ɢᴏᴏᴅ ɴɪɢʜᴛ ᴇᴠᴇʀʏᴏɴᴇ  !**"
             )
             await app.set_chat_permissions(chat_id, CLOSE_CHAT)

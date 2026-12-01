@@ -76,90 +76,117 @@ def _next_start_media(user_id):
 
 
 def _apply_bot_images(target: str, urls: list[str]):
-    if not urls:
-        return
-    first_url = urls[0]
-    if target in ("start", "all"):
-        config.START_MEDIA = list(urls)
-        YUMI_PICS[:] = list(urls)
-        config.START_IMG_URL = first_url
-        non_video = [u for u in urls if not u.lower().endswith((".mp4", ".m4v", ".mov"))]
-        if non_video:
-            config.START_PICS = non_video
-    if target in ("ping", "all"):
-        config.PING_IMG_URL = first_url
-        config.PING_VIDEO_URL = first_url
-    if target in ("stats", "all"):
-        config.STATS_IMG_URL = first_url
-    if target in ("playlist", "all"):
-        config.PLAYLIST_IMG_URL = first_url
-    if target in ("stream", "all"):
-        config.STREAM_IMG_URL = first_url
-        config.TELEGRAM_AUDIO_URL = first_url
-        config.TELEGRAM_VIDEO_URL = first_url
-    if target in ("welcome", "all"):
-        config.WELCOME_BACKGROUND_URL = first_url
-    if target in ("game", "all"):
-        config.GAME_BACKGROUND_URL = first_url
+    """Backwards-compatible shim → central image manager."""
+    try:
+        from SHUKLAMUSIC.utils.image_manager import apply_slot
+        apply_slot(target, urls)
+    except Exception as e:
+        LOGGER(__name__).warning(f"[images] apply failed for {target}: {e}")
 
 
 async def _load_saved_bot_images():
     try:
-        from SHUKLAMUSIC.core.mongo import mongodb
-        async for doc in mongodb.bot_images.find({}):
-            t = doc.get("target")
-            u = doc.get("urls") or []
-            if t and u:
-                _apply_bot_images(t, u)
-    except Exception:
-        pass
+        from SHUKLAMUSIC.utils.image_manager import load_saved
+        await load_saved()
+    except Exception as e:
+        LOGGER(__name__).warning(f"[images] boot load failed: {e}")
 
 
 asyncio.create_task(_load_saved_bot_images())
 
 
+def _extract_urls(text: str) -> list[str]:
+    return re.findall(r"https?://[^\s,<>\"']+", text or "")
+
+
+async def _upload_to_catbox(path: str) -> str | None:
+    """Upload a local file to catbox.moe and return the public url."""
+    try:
+        form = aiohttp.FormData()
+        form.add_field("reqtype", "fileupload")
+        with open(path, "rb") as fh:
+            payload = fh.read()
+        form.add_field("fileToUpload", payload, filename=os.path.basename(path))
+        async with aiohttp.ClientSession() as session:
+            async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
+                if resp.status == 200:
+                    url = (await resp.text()).strip()
+                    if url.startswith("http"):
+                        return url
+    except Exception as e:
+        LOGGER(__name__).warning(f"[images] catbox upload failed: {e}")
+    return None
+
+
 @app.on_message(filters.command(["images", "setimg"]) & (filters.user(config.OWNER_ID) | SUDOERS))
 async def manage_bot_images(client, message: Message):
+    """
+    /images                     → full panel with every slot
+    /setimg <slot>              → show current value for that slot
+    /setimg <slot> <url>        → set that slot
+    /setimg <slot>              (reply/upload photo|video) → upload + set
+    /setimg all <url>           → set every slot at once
+    /setimg reset <slot|all>    → restore defaults
+    """
+    from SHUKLAMUSIC.utils import image_manager as IM
+
     raw_text = (message.text or message.caption or "").strip()
     parts = raw_text.split()
     cmd = parts[0].lstrip("/").split("@")[0].lower() if parts else "images"
 
     has_own_media = bool(message.photo or message.video or message.document or message.animation)
-    has_reply = bool(message.reply_to_message)
 
-    if cmd == "images" or (len(parts) < 2 and not has_reply and not has_own_media):
-        text = (
-            "🖼️ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ɪᴍᴀɢᴇ ᴍᴀɴᴀɢᴇʀ</b>\n\n"
-            f"• <b>start:</b> <code>{', '.join(config.START_MEDIA[:3])}</code> ({len(config.START_MEDIA)} items)\n"
-            f"• <b>ping:</b> <code>{config.PING_IMG_URL}</code>\n"
-            f"• <b>stats:</b> <code>{config.STATS_IMG_URL}</code>\n"
-            f"• <b>playlist:</b> <code>{config.PLAYLIST_IMG_URL}</code>\n"
-            f"• <b>stream:</b> <code>{config.STREAM_IMG_URL}</code>\n"
-            f"• <b>welcome:</b> <code>{config.WELCOME_BACKGROUND_URL}</code>\n"
-            f"• <b>game:</b> <code>{config.GAME_BACKGROUND_URL}</code>\n\n"
-            "<b>ᴄʜᴀɴɢᴇ ᴀɴʏ ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ:</b>\n"
-            "• <code>/setimg start https://files.catbox.moe/xxx.mp4</code>\n"
-            "• <code>/setimg ping https://files.catbox.moe/xxx.mp4</code>\n"
-            "• <code>/setimg stats https://files.catbox.moe/xxx.jpg</code>\n"
-            "• <code>/setimg all https://files.catbox.moe/xxx.jpg</code>\n"
-            "• Or reply to any Photo/Video/Link or send Photo/Video with caption <code>/setimg start</code>!"
+    # ── /images → full panel ──
+    if cmd == "images":
+        return await message.reply_text(IM.render_panel())
+
+    args = parts[1:]
+
+    # ── /setimg with no args → panel ──
+    if not args and not message.reply_to_message and not has_own_media:
+        return await message.reply_text(IM.render_panel())
+
+    # ── /setimg reset <slot|all> ──
+    if args and args[0].lower() == "reset":
+        target = args[1].lower() if len(args) > 1 else "all"
+        if target == "all":
+            n = IM.reset_all()
+            try:
+                from SHUKLAMUSIC.core.mongo import mongodb
+                await mongodb.bot_images.delete_many({})
+            except Exception:
+                pass
+            return await message.reply_text(
+                f"♻️ <b>All {n} image slots restored to defaults!</b>"
+            )
+        if target not in IM.IMAGE_SLOTS:
+            return await message.reply_text(IM.slots_help_text())
+        IM.reset_slot(target)
+        await IM.delete_slot(target)
+        return await message.reply_text(
+            f"♻️ <b>{IM.slot_emoji(target)} {IM.slot_label(target)}</b> reset to default.\n\n"
+            f"🔗 <code>{IM.current_value(target)}</code>"
         )
-        return await message.reply_text(text)
 
-    valid_targets = {"start", "ping", "stats", "playlist", "stream", "welcome", "game", "all"}
-    target = "start"
+    # ── resolve target slot ──
+    target = None
     url_arg = ""
 
-    if len(parts) >= 2:
-        if parts[1].lower() in valid_targets:
-            target = parts[1].lower()
-            if len(parts) >= 3:
-                url_arg = " ".join(parts[2:]).strip()
-        elif parts[1].startswith("http"):
-            target = "start"
-            url_arg = " ".join(parts[1:]).strip()
+    if args and args[0].lower() in IM.IMAGE_SLOTS:
+        target = args[0].lower()
+        if len(args) > 1:
+            url_arg = " ".join(args[1:]).strip()
+    elif args and args[0].lower() == "all":
+        target = "all"
+        if len(args) > 1:
+            url_arg = " ".join(args[1:]).strip()
+    elif args and args[0].startswith("http"):
+        target = "start"
+        url_arg = " ".join(args).strip()
+    elif args:
+        return await message.reply_text(IM.slots_help_text())
 
-    # Check if a media file was either replied to OR sent directly with caption /setimg
+    # ── media upload / reply ──
     media_msg = None
     if not url_arg:
         rep = message.reply_to_message
@@ -170,26 +197,31 @@ async def manage_bot_images(client, message: Message):
 
     if media_msg is not None:
         status = await message.reply_text("⏳ ᴜᴘʟᴏᴀᴅɪɴɢ ᴍᴇᴅɪᴀ ᴛᴏ ᴄᴀᴛʙᴏx.ᴍᴏᴇ...")
-        dl_path = await media_msg.download()
+        dl_path = None
         try:
-            form = aiohttp.FormData()
-            form.add_field("reqtype", "fileupload")
-            with open(dl_path, "rb") as fh:
-                file_bytes = fh.read()
-            form.add_field("fileToUpload", file_bytes, filename=os.path.basename(dl_path))
-            async with aiohttp.ClientSession() as session:
-                async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
-                    if resp.status == 200:
-                        url_arg = (await resp.text()).strip()
-            await status.delete()
+            dl_path = await media_msg.download()
+            uploaded = await _upload_to_catbox(dl_path)
+            if uploaded:
+                url_arg = uploaded
+                try:
+                    await status.delete()
+                except Exception:
+                    pass
+            else:
+                return await status.edit_text(
+                    "❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴀ ᴅɪʀᴇᴄᴛ ʟɪɴᴋ ɪɴsᴛᴇᴀᴅ."
+                )
         except Exception as e:
-            await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {e}")
-            return
+            LOGGER(__name__).error(f"[images] media upload error: {type(e).__name__}: {e}")
+            return await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {type(e).__name__}")
         finally:
             if dl_path and os.path.exists(dl_path):
-                os.remove(dl_path)
+                try:
+                    os.remove(dl_path)
+                except Exception:
+                    pass
 
-    # Extract URLs from reply text, reply caption, quote, or message text
+    # ── urls from reply text / quote / own text ──
     if not url_arg:
         candidates = []
         if message.reply_to_message:
@@ -199,29 +231,63 @@ async def manage_bot_images(client, message: Message):
         if quote_obj and getattr(quote_obj, "text", None):
             candidates.append(quote_obj.text)
         candidates.append(raw_text)
-        found = re.findall(r"https?://[^\s,<>\"']+", " ".join(candidates))
+        found = _extract_urls(" ".join(candidates))
         if found:
             url_arg = ",".join(found)
 
-    urls = re.findall(r"https?://[^\s,<>\"']+", url_arg)
+    urls = _extract_urls(url_arg)
+
+    # ── no url at all → just show the slot ──
     if not urls:
+        if target and target != "all":
+            return await message.reply_text(IM.render_slot_detail(target))
         return await message.reply_text(
-            "❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ ʟɪɴᴋ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ."
+            "❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ʟɪɴᴋ, ᴏʀ "
+            "ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ."
         )
 
-    _apply_bot_images(target, urls)
+    # ── apply ──
+    if target == "all":
+        n = IM.apply_all(urls)
+        try:
+            from SHUKLAMUSIC.core.mongo import mongodb
+            for slot in IM.ALL_SLOTS:
+                await mongodb.bot_images.update_one(
+                    {"target": slot},
+                    {"$set": {"target": slot, "urls": urls}},
+                    upsert=True,
+                )
+        except Exception as e:
+            LOGGER(__name__).warning(f"[images] bulk save failed: {e}")
+        LOGGER(__name__).info(
+            f"[images] bulk update by {getattr(message.from_user, 'id', None)} → {urls[:2]}"
+        )
+        return await message.reply_text(
+            f"✅ <b>{n} sʟᴏᴛs ᴜᴘᴅᴀᴛᴇᴅ!</b>\n\n🔗 <code>{', '.join(urls[:3])}</code>"
+        )
+
+    if not target:
+        return await message.reply_text(IM.slots_help_text())
+
+    IM.apply_slot(target, urls)
+    await IM.save_slot(target, urls)
+
+    LOGGER(__name__).info(
+        f"[images] slot '{target}' updated by {getattr(message.from_user, 'id', None)}"
+    )
     try:
-        from SHUKLAMUSIC.core.mongo import mongodb
-        await mongodb.bot_images.update_one(
-            {"target": target},
-            {"$set": {"target": target, "urls": urls}},
-            upsert=True,
+        from SHUKLAMUSIC.utils.logger import action_logs
+        await action_logs(
+            message, "🖼️ ɪᴍᴀɢᴇ", f"slot={target} → {urls[0][:60]}"
         )
     except Exception:
         pass
 
-    await message.reply_text(
-        f"✅ <b>Updated <code>{target}</code> media successfully!</b>\n🔗 <code>{', '.join(urls)}</code>"
+    return await message.reply_text(
+        f"✅ <b>{IM.slot_emoji(target)} {IM.slot_label(target)}</b> ᴜᴘᴅᴀᴛᴇᴅ!\n\n"
+        f"🔑 <b>sʟᴏᴛ :</b> <code>{target}</code>\n"
+        f"🔗 <b>ɴᴇᴡ :</b> <code>{', '.join(urls[:3])}</code>\n\n"
+        f"<i>Restart ke baad bhi ye image use hogi ✨</i>"
     )
 
 

@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 from SHUKLAMUSIC import app as app
+import config
 from config import BOT_USERNAME
 from pyrogram import filters
 from pyrogram.errors import Unauthorized
@@ -34,7 +35,7 @@ async def _whisper(_, inline_query):
                 title="💒 Whisper",
                 description=f"@{BOT_USERNAME} [ USERNAME | ID ] [ TEXT ]",
                 input_message_content=InputTextMessageContent(f"💒 Usage:\n\n@{BOT_USERNAME} [ USERNAME | ID ] [ TEXT ]"),
-                thumb_url="https://files.catbox.moe/gaz9cc.jpg",
+                thumb_url=config.WHISPER_IMG_URL,
                 reply_markup=switch_btn
             )
         ]
@@ -53,7 +54,7 @@ async def _whisper(_, inline_query):
                     title="💒 Whisper",
                     description="Invalid username or ID!",
                     input_message_content=InputTextMessageContent("Invalid username or ID!"),
-                    thumb_url="https://files.catbox.moe/gaz9cc.jpg",
+                    thumb_url=config.WHISPER_IMG_URL,
                     reply_markup=switch_btn
                 )
             ]
@@ -66,14 +67,14 @@ async def _whisper(_, inline_query):
                     title="💒 Whisper",
                     description=f"Send a Whisper to {user.first_name}!",
                     input_message_content=InputTextMessageContent(f"💒 You are sending a whisper to {user.first_name}.\n\nType your message/sentence."),
-                    thumb_url="https://files.catbox.moe/gaz9cc.jpg",
+                    thumb_url=config.WHISPER_IMG_URL,
                     reply_markup=whisper_btn
                 ),
                 InlineQueryResultArticle(
                     title="🔩 One-Time Whisper",
                     description=f"Send a one-time whisper to {user.first_name}!",
                     input_message_content=InputTextMessageContent(f"🔩 You are sending a one-time whisper to {user.first_name}.\n\nType your message/sentence."),
-                    thumb_url="https://files.catbox.moe/gaz9cc.jpg",
+                    thumb_url=config.WHISPER_IMG_URL,
                     reply_markup=one_time_whisper_btn
                 )
             ]
@@ -126,7 +127,7 @@ async def in_help():
             title="💒 Whisper",
             description=f"@{BOT_USERNAME} [USERNAME | ID] [TEXT]",
             input_message_content=InputTextMessageContent(f"**📍Usage:**\n\n@{BOT_USERNAME} (Target Username or ID) (Your Message).\n\n**Example:**\n@{BOT_USERNAME} @username Hello!"),
-            thumb_url="https://files.catbox.moe/gaz9cc.jpg",
+            thumb_url=config.WHISPER_IMG_URL,
             reply_markup=switch_btn
         )
     ]

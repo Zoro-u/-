@@ -18,11 +18,12 @@ from pyrogram.types import (
 
 from SHUKLAMUSIC import app
 from SHUKLAMUSIC.mongo.chatfightrankdb import increment_msg, get_top
+import config
 
 FONT_PATH  = "SHUKLAMUSIC/assets/font.ttf"
 FONT2_PATH = "SHUKLAMUSIC/assets/font2.ttf"
 
-BANNER_URL   = "https://files.catbox.moe/ow4kf1.png"
+BANNER_URL   = config.FIGHT_IMG_URL
 BANNER_CACHE = "cache/cfr_banner.png"
 BOT_PFP_CACHE = "cache/bot_pfp_cfr.jpg"
 os.makedirs("cache", exist_ok=True)

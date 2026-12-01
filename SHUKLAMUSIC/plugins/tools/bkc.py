@@ -16,9 +16,10 @@ from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from SHUKLAMUSIC import app
 from config import SUPPORT_CHAT
+import config
 
 BUTTON = [[InlineKeyboardButton("ꜱᴜᴘᴘᴏʀᴛ", url=SUPPORT_CHAT)]]
-HOT = "https://graph.org/file/745ba3ff07c1270958588.mp4"
+HOT = config.BKC_IMG_URL
 HORNY = "https://graph.org/file/eaa834a1cbfad29bd1fe4.mp4"
 SEMXY = "https://graph.org/file/58da22eb737af2f8963e6.mp4"
 LESBIAN = "https://graph.org/file/ff258085cf31f5385db8a.mp4"

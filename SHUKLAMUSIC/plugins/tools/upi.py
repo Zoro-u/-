@@ -6,6 +6,7 @@ from pyrogram.types import Message, InlineQuery, InlineQueryResultPhoto, InputMe
 from SHUKLAMUSIC import app
 from SHUKLAMUSIC.core.mongo import mongodb as db
 from config import BANNED_USERS
+import config
 
 upi_db = db.upi_ids
 
@@ -135,8 +136,8 @@ async def inline_gen_qr(client, inline_query: InlineQuery):
 
     results = [
         InlineQueryResultPhoto(
-            photo_url="https://files.catbox.moe/5go4t6.jpg",
-            thumb_url="https://files.catbox.moe/5go4t6.jpg",
+            photo_url=config.UPI_IMG_URL,
+            thumb_url=config.UPI_IMG_URL,
             title=f"Generate ₹{amount:.2f} Payment QR",
             description=f"UPI: {upi_id}",
             caption=caption,

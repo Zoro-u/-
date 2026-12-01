@@ -21,6 +21,7 @@ from SHUKLAMUSIC.misc import SUDOERS
 from SHUKLAMUSIC.mongo.afkdb import PROCESS
 from SHUKLAMUSIC.utils.Shukla_ban import admin_filter
 from SHUKLAMUSIC.utils.branding import BRAND_EMOJIS, WELCOME_BACKGROUND_URL
+import config
 
 LOGGER = getLogger(__name__)
 
@@ -48,7 +49,7 @@ EMOJIS = BRAND_EMOJIS
 
 # ── Default fallback photos ──
 random_photo = [
-    "https://telegra.ph/file/1949480f01355b4e87d26.jpg",
+    config.WELCOME_BACKGROUND_URL,
     "https://telegra.ph/file/3ef2cc0ad2bc548bafb30.jpg",
     "https://telegra.ph/file/a7d663cd2de689b811729.jpg",
     "https://telegra.ph/file/6f19dc23847f5b005e922.jpg",

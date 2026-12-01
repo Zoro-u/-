@@ -158,6 +158,60 @@ SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "https://files.catbox.mo
 SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
 GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", "https://files.catbox.moe/apbxin.jpg")
 WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", "https://files.catbox.moe/a86v1l.png")
+
+# ── Extra image slots (all changeable at runtime via /setimg) ──
+HELP_IMG_URL = getenv("HELP_IMG_URL", "https://files.catbox.moe/xsghmf.jpg")
+ABOUT_IMG_URL = getenv("ABOUT_IMG_URL", "https://files.catbox.moe/ggza0a.jpg")
+SUDO_IMG_URL = getenv("SUDO_IMG_URL", "https://files.catbox.moe/56u1wc.mp4")
+CHATBOT_IMG_URL = getenv("CHATBOT_IMG_URL", "https://files.catbox.moe/ky6ln3.jpg")
+DOWNLOAD_IMG_URL = getenv("DOWNLOAD_IMG_URL", "https://files.catbox.moe/4gyln0.jpg")
+QUEUE_IMG_URL = getenv("QUEUE_IMG_URL", "https://telegra.ph//file/6f7d35131f69951c74ee5.jpg")
+WHISPER_IMG_URL = getenv("WHISPER_IMG_URL", "https://files.catbox.moe/gaz9cc.jpg")
+CHATLOG_IMG_URL = getenv("CHATLOG_IMG_URL", "https://telegra.ph/file/1949480f01355b4e87d26.jpg")
+UPI_IMG_URL = getenv("UPI_IMG_URL", "https://files.catbox.moe/5go4t6.jpg")
+BUGS_IMG_URL = getenv("BUGS_IMG_URL", "https://telegra.ph/file/f66e5843568d4b7f2a652.jpg")
+BKC_IMG_URL = getenv("BKC_IMG_URL", "https://graph.org/file/745ba3ff07c1270958588.mp4")
+INLINE_IMG_URL = getenv("INLINE_IMG_URL", "https://telegra.ph/file/c5952790fa8235f499749.jpg")
+NIGHTMODE_IMG_URL = getenv("NIGHTMODE_IMG_URL", "https://telegra.ph//file/06649d4d0bbf4285238ee.jpg")
+FIGHT_IMG_URL = getenv("FIGHT_IMG_URL", "https://files.catbox.moe/ow4kf1.png")
+BOTSCHK_IMG_URL = getenv("BOTSCHK_IMG_URL", "https://telegra.ph/file/4d303296e4fac9a40ea07.jpg")
+RANK_IMG_URL = getenv("RANK_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
+
+# Snapshot of the shipped defaults so /setimg reset can restore them.
+IMAGE_DEFAULTS = {
+    "start": START_IMG_URL,
+    "start_pics": list(START_PICS),
+    "ping": PING_IMG_URL,
+    "stats": STATS_IMG_URL,
+    "playlist": PLAYLIST_IMG_URL,
+    "stream": STREAM_IMG_URL,
+    "welcome": WELCOME_BACKGROUND_URL,
+    "game": GAME_BACKGROUND_URL,
+    "help": HELP_IMG_URL,
+    "about": ABOUT_IMG_URL,
+    "sudo": SUDO_IMG_URL,
+    "chatbot": CHATBOT_IMG_URL,
+    "download": DOWNLOAD_IMG_URL,
+    "queue": QUEUE_IMG_URL,
+    "whisper": WHISPER_IMG_URL,
+    "chatlog": CHATLOG_IMG_URL,
+    "upi": UPI_IMG_URL,
+    "bugs": BUGS_IMG_URL,
+    "bkc": BKC_IMG_URL,
+    "inline": INLINE_IMG_URL,
+    "nightmode": NIGHTMODE_IMG_URL,
+    "fight": FIGHT_IMG_URL,
+    "botschk": BOTSCHK_IMG_URL,
+    "rank": RANK_IMG_URL,
+    "youtube": YOUTUBE_IMG_URL,
+    "soundcloud": SOUNCLOUD_IMG_URL,
+    "spotify_artist": SPOTIFY_ARTIST_IMG_URL,
+    "spotify_album": SPOTIFY_ALBUM_IMG_URL,
+    "spotify_playlist": SPOTIFY_PLAYLIST_IMG_URL,
+    "telegram_audio": TELEGRAM_AUDIO_URL,
+    "telegram_video": TELEGRAM_VIDEO_URL,
+    "shashank": list(SHASHANK_IMG),
+}
 BRAND_NAME = getenv("BRAND_NAME", "𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄❤️‍🔥")
 MUST_JOIN = getenv("MUST_JOIN", "")
 
