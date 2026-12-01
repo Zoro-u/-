@@ -51,6 +51,7 @@ rapidfuzz
 requests
 SpeechRecognition
 speedtest-cli
+six
 spotipy
 stripe==10.7.0
 telegraph
