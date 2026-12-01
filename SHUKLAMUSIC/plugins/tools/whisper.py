@@ -123,8 +123,8 @@ async def in_help():
     answers = [
         InlineQueryResultArticle(
             title="💒 Whisper",
-            description=f"@SapnaMusicRobot [USERNAME | ID] [TEXT]",
-            input_message_content=InputTextMessageContent(f"**📍Usage:**\n\n@RADHA_MUSIC_GMS_op_bot (Target Username or ID) (Your Message).\n\n**Example:**\n@RADHA_MUSIC_GMS_op_bot @username I Wanna Phuck You"),
+            description=f"@{BOT_USERNAME} [USERNAME | ID] [TEXT]",
+            input_message_content=InputTextMessageContent(f"**📍Usage:**\n\n@{BOT_USERNAME} (Target Username or ID) (Your Message).\n\n**Example:**\n@{BOT_USERNAME} @username Hello!"),
             thumb_url="https://files.catbox.moe/gaz9cc.jpg",
             reply_markup=switch_btn
         )

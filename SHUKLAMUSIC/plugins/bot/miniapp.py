@@ -11,12 +11,13 @@ from pyrogram import filters
 from pyrogram.types import CallbackQuery, Message
 
 from SHUKLAMUSIC import app
+import config
 from config import BANNED_USERS, SHRUTI_API_KEY
 from SHUKLAMUSIC.utils.branding import BRAND_LINK, POWERED_BY
 
 _API_URL = "https://api01.shrutibots.site"
 _POWERED = (
-    f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@II_OFF_TG_GOD_II</a>"
+    f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>"
 )
 
 

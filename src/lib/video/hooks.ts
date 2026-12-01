@@ -38,5 +38,5 @@ export function useVideoPlayer({ durations }: { durations: Record<string, number
     return () => clearTimeout(timer);
   }, [currentSceneIndex]);
 
-  return { currentScene: currentSceneIndex };
+  return { currentScene: currentSceneIndex, setScene: setCurrentSceneIndex };
 }

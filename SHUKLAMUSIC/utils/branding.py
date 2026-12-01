@@ -1,8 +1,10 @@
 """Shared visual identity for bot cards and interactive messages."""
 
-GAME_BACKGROUND_URL = "https://files.catbox.moe/apbxin.jpg"
-WELCOME_BACKGROUND_URL = "https://files.catbox.moe/a86v1l.png"
-BRAND_NAME = "ᴅ ε ν ι ʟ !! X alfa"
-BRAND_LINK = "https://t.me/II_OFF_TG_GOD_II"
-POWERED_BY = "ᴘᴏᴡᴇʀᴇᴅ ʙʏ ~ ᴅ ε ν ι ʟ !! X alfa"
+import config
+
+GAME_BACKGROUND_URL = config.GAME_BACKGROUND_URL
+WELCOME_BACKGROUND_URL = config.WELCOME_BACKGROUND_URL
+BRAND_NAME = config.BRAND_NAME
+BRAND_LINK = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
+POWERED_BY = f"ᴘᴏᴡᴇʀᴇᴅ ʙʏ ~ {BRAND_NAME}"
 BRAND_EMOJIS = ["🫠", "❤️‍🩹", "❤️‍🔥", "🌚", "👀", "✨", "👻", "😇", "🌹", "🤗", "✨", "☄️"]

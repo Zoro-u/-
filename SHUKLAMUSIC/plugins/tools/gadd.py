@@ -16,12 +16,11 @@ import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from SHUKLAMUSIC import app
-from SHUKLAMUSIC.utils.database import add_served_chat, get_assistant, booster
+from SHUKLAMUSIC.utils.database import add_served_chat, get_assistant
+import config
 
-OWNERS = "6919199044"
 
-
-@app.on_message(filters.command("gadd") & filters.user(booster))
+@app.on_message(filters.command("gadd") & filters.user(config.OWNER_ID))
 async def add_allbot(client, message):
     command_parts = message.text.split(" ")
     if len(command_parts) != 2:

@@ -30,7 +30,7 @@ function Wordmark({ small=false }: {small?:boolean}) {
 const SCENE_DURATIONS = { s0:7200, s1:7200, s2:7200, s3:7200, s4:7200, s5:7200, s6:7200 };
 
 function App() {
-  const { currentScene: scene } = useVideoPlayer({ durations: SCENE_DURATIONS });
+  const { currentScene: scene, setScene } = useVideoPlayer({ durations: SCENE_DURATIONS });
   const current = scenes[scene];
   return <main className="video">
     <div className="noise" />

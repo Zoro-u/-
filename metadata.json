@@ -1,0 +1,5 @@
+{
+  "name": "NOBITA X PRIME Music Bot",
+  "description": "Telegram voice-chat music & AI bot streaming YouTube, Spotify, Apple Music, and SoundCloud with Groq LLaMA 3.3 AI and group moderation.",
+  "requestFramePermissions": []
+}

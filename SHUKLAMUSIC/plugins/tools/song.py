@@ -24,6 +24,7 @@ from pyrogram.types import (
 
 from SHUKLAMUSIC import app, YouTube
 from SHUKLAMUSIC.platforms.Youtube import download_song, download_video
+import config
 from config import (
     BANNED_USERS,
     SONG_DOWNLOAD_DURATION,
@@ -194,7 +195,7 @@ async def song_download_cb(client, cq, lang):
             await app.send_audio(
                 chat_id=cq.message.chat.id,
                 audio=file_path,
-                caption=f"🎵 <b>{title}</b>\n\n© {POWERED_BY} — <a href='{BRAND_LINK}'>@II_OFF_TG_GOD_II</a>",
+                caption=f"🎵 <b>{title}</b>\n\n© {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>",
                 title=title,
                 performer=uploader,
                 thumb=thumb,
@@ -219,7 +220,7 @@ async def song_download_cb(client, cq, lang):
                 video=file_path,
                 has_spoiler=True,
                 duration=duration_sec,
-                caption=f"🎬 <b>{title}</b>\n\n© {POWERED_BY} — <a href='{BRAND_LINK}'>@II_OFF_TG_GOD_II</a>",
+                caption=f"🎬 <b>{title}</b>\n\n© {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>",
                 thumb=thumb,
                 supports_streaming=True,
                 reply_to_message_id=cq.message.id,

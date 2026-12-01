@@ -13,7 +13,11 @@ if [ -z "$TOKEN" ]; then
   exit 1
 fi
 
-REPO_URL="https://github.com/dhruvkumarray3-eng/DHRUV_X_RADHA.git"
+REPO_URL="${UPSTREAM_REPO:-https://github.com/dhruvkumarray3-eng/DHRUV_X_RADHA.git}"
+if [[ "$REPO_URL" != *.git ]]; then
+  REPO_URL="${REPO_URL}.git"
+fi
+BRANCH="${UPSTREAM_BRANCH:-main}"
 AUTH_HEADER=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
 
 git config user.email "bot@replit.com"
@@ -21,6 +25,6 @@ git config user.name "SHUKLA BOT"
 
 git add -A
 git commit -m "$MSG" || echo "⚠ Nothing to commit"
-git -c http.extraHeader="Authorization: Basic ${AUTH_HEADER}" push "$REPO_URL" HEAD:main
+git -c http.extraHeader="Authorization: Basic ${AUTH_HEADER}" push "$REPO_URL" "HEAD:${BRANCH}"
 
 echo "✅ Pushed to GitHub successfully!"

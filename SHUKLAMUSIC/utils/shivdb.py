@@ -23,7 +23,7 @@ COMMANDERS = [ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER]
 
 async def user_has_permission(chat_title : str, chat_id: int, user_id: int, permission: str,bot=True) -> tuple[bool, str]:
     try:
-        if user_id in SUDORES:
+        if user_id in SUDOERS:
             have_permission = True
         else:
             chat_member = await app.get_chat_member(chat_id, user_id)
@@ -152,7 +152,7 @@ def user_admin(mystic):
             chat_id = message.chat.id
             user = await app.get_chat_member(chat_id,user_id) 
         
-            if (user.status not in COMMANDERS) and user_id not in SUDORES:
+            if (user.status not in COMMANDERS) and user_id not in SUDOERS:
                 return await message.reply_text("You Are Not Admin")
                                                                             
         return await mystic(app,message,*args,**kwargs)
@@ -166,7 +166,7 @@ def user_can_ban(mystic):
         chat_id = message.chat.id
         user = await app.get_chat_member(chat_id,user_id)
         
-        if (user.privileges and not user.privileges.can_restrict_members) and user_id not in SUDORES: 
+        if (user.privileges and not user.privileges.can_restrict_members) and user_id not in SUDOERS: 
 
             return await message.reply_text("You Dont Have Right To Restrict Users.") 
                                                     
@@ -180,7 +180,7 @@ def user_can_del(mystic):
         chat_id = message.chat.id
         user = await app.get_chat_member(chat_id,user_id)
         
-        if (user.status in COMMANDERS and not user.privileges.can_delete_messages) and user_id not in SUDORES:                     
+        if (user.status in COMMANDERS and not user.privileges.can_delete_messages) and user_id not in SUDOERS:                     
             return await message.reply_text("You Dont Have Right To Delete Messages") 
                                                     
         return await mystic(app,message,*args,**kwargs)
@@ -194,7 +194,7 @@ def user_can_change_info(mystic):
         chat_id = message.chat.id
         user = await app.get_chat_member(chat_id,user_id)
         
-        if (user.status in COMMANDERS and not user.privileges.can_change_info) and user_id not in SUDORES:                     
+        if (user.status in COMMANDERS and not user.privileges.can_change_info) and user_id not in SUDOERS:                     
             return await message.reply_text("You Dont Have Right To Change Info Of This Group.") 
                                                     
         return await mystic(app,message,*args,**kwargs)
@@ -207,7 +207,7 @@ def user_can_promote(mystic):
         chat_id = message.chat.id
         user = await app.get_chat_member(chat_id,user_id)
         
-        if (user.status in COMMANDERS and not user.privileges.can_promote_members) and user_id not in SUDORES:                     
+        if (user.status in COMMANDERS and not user.privileges.can_promote_members) and user_id not in SUDOERS:                     
             return await message.reply_text("You Dont Have Right To Promote Users Of This Group.") 
                                                     
         return await mystic(app,message,*args,**kwargs)

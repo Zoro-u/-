@@ -19,7 +19,7 @@ import yt_dlp
 
 import config
 from SHUKLAMUSIC import app
-from SHUKLAMUSIC.misc import _boot_
+from SHUKLAMUSIC.misc import _boot_, SUDOERS
 from SHUKLAMUSIC.plugins.sudo.sudoers import sudoers_list
 from SHUKLAMUSIC.utils import bot_sys_stats
 from SHUKLAMUSIC.utils.database import (
@@ -97,7 +97,7 @@ async def delete_sticker_after_delay(message, delay):
 #      SET WELCOME COMMANDS
 # ================================
 # Yahan maine filter change karke aapki ID laga di hai (Ping jaisa)
-@app.on_message(filters.command(["setwelcome_dm", "setwelcome_grp"]) & filters.user(7553434931))
+@app.on_message(filters.command(["setwelcome_dm", "setwelcome_grp"]) & (filters.user(config.OWNER_ID) | SUDOERS))
 async def set_welcome_msg(client, message):
     cmd = message.command[0].lower()
     msg_type = "welcome_dm" if "dm" in cmd else "welcome_group"
@@ -133,7 +133,7 @@ async def set_welcome_msg(client, message):
     await message.reply_text(f"✅ <b>{msg_type.replace('_', ' ').upper()} message has been set!</b>")
 
 
-@app.on_message(filters.command(["resetwelcome"]) & filters.user(7553434931))
+@app.on_message(filters.command(["resetwelcome"]) & (filters.user(config.OWNER_ID) | SUDOERS))
 async def reset_welcome_msg(client, message):
     cmd_args = message.command
     msg_type = "welcome_dm"
@@ -159,6 +159,7 @@ async def get_welcome_caption(msg_type, default_text, user, bot, chat=None):
         if not text:
             return text
         text = text.replace("https://t.me/II_NOBITA_X_PRIME_II", BRAND_LINK)
+        text = text.replace("https://t.me/Dark_ParadiseX", BRAND_LINK)
         text = text.replace(
             "𝚴 𝐎 𝐁 𝚰 𝐓 𝚲 𝐗 𝚸 𝐑 𝐈 𝐌 𝐄❤️‍🔥",
             BRAND_NAME,
@@ -371,7 +372,7 @@ async def start_pm(client, message: Message, _):
                 parts   = name[3:].rsplit("_", 1)
                 vidid   = parts[0]
                 dl_type = parts[1] if len(parts) == 2 else "a"
-                powered = f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@II_OFF_TG_GOD_II</a>"
+                powered = f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>"
                 yt_url  = f"https://www.youtube.com/watch?v={vidid}"
 
                 if dl_type == "v":

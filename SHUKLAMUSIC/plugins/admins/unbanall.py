@@ -25,13 +25,11 @@ _KE_ANGEL = 6129518870899203008   # 👼
 def ke(eid, fb):
     return f'<emoji id={eid}>{fb}</emoji>'
 
-BOT_ID = "6824607634"
-
 @app.on_message(filters.command("unbanall") & admin_filter)
 async def unban_all(_, msg):
     chat_id = msg.chat.id
     x = 0
-    bot = await app.get_chat_member(chat_id, BOT_ID)
+    bot = await app.get_chat_member(chat_id, app.id)
     bot_permission = bot.privileges.can_restrict_members == True
     if bot_permission:
         banned_users = []

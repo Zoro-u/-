@@ -8,6 +8,9 @@ dist/
 build/
 .env
 .env.*
+!.env.example
+*.session
+*.session-journal
 *.log
 log.txt
 downloads/
@@ -17,3 +20,5 @@ cache/
 attached_assets/
 userinfo_img_*.png
 SHUKLAMUSIC/assets/game_bg.jpg
+node_modules/
+.aistudio/

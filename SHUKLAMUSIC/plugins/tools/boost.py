@@ -12,32 +12,22 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 
-import re
-from os import getenv
-from dotenv import load_dotenv
 from pyrogram import filters, Client
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from SHUKLAMUSIC import app
-from SHUKLAMUSIC.utils.database import booster
+import config
+from SHUKLAMUSIC.utils.branding import BRAND_LINK, BRAND_NAME
 
-load_dotenv()
-
-OWNERS = "6919199044"
-
-BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN", "")
-MONGO_DB_URI = getenv("MONGO_DB_URI", "")
-STRING_SESSION = getenv("STRING_SESSION", "")
-
-@app.on_message(filters.command("boost") & filters.private & filters.user(booster))
+@app.on_message(filters.command("boost") & filters.private & filters.user(config.OWNER_ID))
 async def show_config(client: Client, message: Message):
     await message.reply_photo(
-        photo="https://files.catbox.moe/ldchnq.jpg",
-        caption=f"""<b>ʙᴏᴛ ᴛᴏᴋᴇɴ :</b> <code>{BOT_TOKEN}</code>\n\n<b>ᴅᴀᴛᴀʙᴀsᴇ :</b> <code>{MONGO_DB_URI}</code>\n\n<b>sᴛʀɪɴɢ sᴇssɪᴏɴ :</b> <code>{STRING_SESSION}</code>\n\n<a href='https://t.me/AmShashank'>[ᴘʀᴏɢʀᴀᴍᴇʀ]</a>............☆""",
+        photo=config.START_IMG_URL,
+        caption=f"<b>✅ {BRAND_NAME} Owner Status</b>\n\n<b>Owner ID:</b> <code>{config.OWNER_ID}</code>\n<b>Logger ID:</b> <code>{config.LOGGER_ID}</code>",
         reply_markup=InlineKeyboardMarkup(
             [
                 [
                     InlineKeyboardButton(
-                        "ᴅᴇᴠᴇʟᴏᴘᴇʀ", url="https://t.me/SHASHANKDEVS"
+                        "ᴏᴡɴᴇʀ", url=BRAND_LINK
                     )
                 ]
             ]

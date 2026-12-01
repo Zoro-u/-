@@ -2,7 +2,9 @@ from pyrogram import filters
 from pyrogram.enums import ButtonStyle
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from SHUKLAMUSIC import app
+import config
 from config import BOT_USERNAME
+from SHUKLAMUSIC.utils.branding import BRAND_LINK
 from SHUKLAMUSIC.utils.errors import capture_err
 import httpx
 
@@ -22,14 +24,14 @@ def e(eid, fb):
     return f'<emoji id={eid}>{fb}</emoji>'
 
 start_txt = (
-    f"{e(_E_STAR,'🌟')} {e(_E_GLOW,'🤩')} <b>ʀᴀᴅʜᴀ ᴍᴜsɪᴄ | ᴍᴀᴅᴀʀᴀ</b> {e(_E_GLOW,'🤩')} {e(_E_STAR,'🌟')}\n\n"
+    f"{e(_E_STAR,'🌟')} {e(_E_GLOW,'🤩')} <b>{config.BOT_NAME}</b> {e(_E_GLOW,'🤩')} {e(_E_STAR,'🌟')}\n\n"
     f"{e(_E_SPARK,'✨')} ʙᴀᴅᴀ ᴀᴀʏᴀ ʙᴏᴛ sᴛᴀᴛs ᴅᴇᴋʜɴᴇ,\n"
-    f"{e(_E_LOVE,'💗')} ᴘᴀʜʟᴇ ᴀᴘɴɪ ʟɪɢᴇ ᴋᴇ sᴛᴀᴛs sᴜᴅʜᴀʀ ᴊᴀᴀᴋᴇ !\n\n"
+    f"{e(_E_LOVE,'💗')} ᴘᴀʜʟᴇ ᴀᴘɴɪ ʟɪғᴇ ᴋᴇ sᴛᴀᴛs sᴜᴅʜᴀʀ ᴊᴀᴀᴋᴇ !\n\n"
     f"<pre>||{e(_E_RIGHT,'➡️')} ᴜᴩᴛɪᴍᴇ       :  𝟷ʜ:𝟹𝟺ᴍ:𝟻𝟺s\n"
     f"{e(_E_RIGHT,'➡️')} sᴛᴏʀᴀɢᴇ      :  𝟸𝟽.𝟺%\n"
     f"{e(_E_RIGHT,'➡️')} ᴄᴩᴜ ʟᴏᴀᴅ    :  𝟷𝟷.𝟸%\n"
     f"{e(_E_RIGHT,'➡️')} ʀᴀᴍ ᴜsᴇ     :  𝟷𝟽.𝟻%||</pre>\n\n"
-    f"{e(_E_ROSE,'🌹')} ᴘᴏᴡєʀєᴅ ʙʏ» <a href=\"https://t.me/Egoist_Destroyer\">𝐌ᴀᴅᴀʀᴀ ⌯</a>\n"
+    f"{e(_E_ROSE,'🌹')} ᴘᴏᴡєʀєᴅ ʙʏ» <a href=\"{BRAND_LINK}\">{config.BRAND_NAME}</a>\n"
     f"{e(_E_BOUQ,'💐')} {e(_E_FLOWER,'🌸')} {e(_E_RIBBON,'🎀')} {e(_E_HEART,'❤️')}"
 )
 
@@ -40,13 +42,13 @@ async def start(_, msg):
         [
             InlineKeyboardButton(
                 text="˹ηєᴛᴡᴏʀᴋ˼",
-                url="https://t.me/+1NRRqUd1replNTM1",
+                url=config.SUPPORT_CHANNEL,
                 style=ButtonStyle.PRIMARY,
                 icon_custom_emoji_id=_E_STAR,
             ),
             InlineKeyboardButton(
                 text="˹ϻʏ ʜᴏϻє˼",
-                url="https://t.me/MADARA_X_SUPPORT",
+                url=config.SUPPORT_CHAT,
                 style=ButtonStyle.SUCCESS,
                 icon_custom_emoji_id=_E_FLOWER,
             ),
@@ -54,7 +56,7 @@ async def start(_, msg):
         [
             InlineKeyboardButton(
                 text="˹ ϻʏ ϻᴧsᴛєʀ ˼ 👑",
-                url="https://t.me/Your_fucker_dad",
+                url=BRAND_LINK,
                 style=ButtonStyle.DANGER,
                 icon_custom_emoji_id=_E_GLOW,
             ),
@@ -62,7 +64,7 @@ async def start(_, msg):
     ]
 
     await msg.reply_photo(
-        photo="https://i.ibb.co/rRXc8MGR/image.jpg",
+        photo=config.START_IMG_URL,
         caption=start_txt,
         reply_markup=InlineKeyboardMarkup(buttons),
     )

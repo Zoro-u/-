@@ -26,10 +26,10 @@ API_HASH = getenv("API_HASH") or getenv("TELEGRAM_API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 
 # Bot and owner info
-OWNER_USERNAME = getenv("OWNER_USERNAME", "II_OFF_TG_GOD_II")
-BOT_USERNAME = getenv("BOT_USERNAME", "RADHA_MUSIC_GMS_op_bot")
+OWNER_USERNAME = getenv("OWNER_USERNAME", "Dark_ParadiseX").lstrip("@")
+BOT_USERNAME = getenv("BOT_USERNAME", "RosumiMusicBot").lstrip("@")
 BOT_NAME = getenv("BOT_NAME", "NOBITA X PRIME")
-ASSUSERNAME = getenv("ASSUSERNAME", "")
+ASSUSERNAME = getenv("ASSUSERNAME", "").lstrip("@")
 
 # AI Chatbot
 GROQ_API_KEY = getenv("GROQ_API_KEY") or getenv("GROW_API_KEY")
@@ -47,8 +47,8 @@ MONGO_DB_URI = getenv("MONGO_DB_URI", None)
 
 # Limits and IDs
 DURATION_LIMIT_MIN = int(getenv("DURATION_LIMIT", 17000))
-LOGGER_ID = int(getenv("LOGGER_ID", "0"))
-OWNER_ID = int(getenv("OWNER_ID", 6670240589))
+LOGGER_ID = int(getenv("LOGGER_ID", "-1005738156199"))
+OWNER_ID = int(getenv("OWNER_ID", 8867347344))
 
 # Heroku
 HEROKU_APP_NAME = getenv("HEROKU_APP_NAME")
@@ -66,10 +66,10 @@ GIT_TOKEN = (
 
 # Support
 SUPPORT_CHANNEL = getenv(
-    "SUPPORT_CHANNEL", "https://t.me/II_Invisible_network_II"
+    "SUPPORT_CHANNEL", "https://t.me/DarkParadiseXNetwork"
 )  # Network button
 SUPPORT_CHAT = getenv(
-    "SUPPORT_CHAT", "https://t.me/II_Invisible_Hubs_II"
+    "SUPPORT_CHAT", "https://t.me/+hsC-N07FDhA2NmY1"
 )  # My home button
 
 # Assistant settings
@@ -153,6 +153,10 @@ YOUTUBE_IMG_URL = getenv("YOUTUBE_IMG_URL", "https://files.catbox.moe/vp5hg5.png
 SPOTIFY_ARTIST_IMG_URL = getenv("SPOTIFY_ARTIST_IMG_URL", "https://files.catbox.moe/ky6ln3.jpg")
 SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "https://files.catbox.moe/booqz5.jpg")
 SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
+GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", "https://files.catbox.moe/apbxin.jpg")
+WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", "https://files.catbox.moe/a86v1l.png")
+BRAND_NAME = getenv("BRAND_NAME", BOT_NAME)
+MUST_JOIN = getenv("MUST_JOIN", "")
 
 
 # Helper function
