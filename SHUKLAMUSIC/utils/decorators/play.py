@@ -137,6 +137,7 @@ def PlayWrapper(command):
 
         if not await is_active_chat(chat_id):
             userbot = await get_assistant(chat_id)
+            need_join = False
             try:
                 try:
                     get = await app.get_chat_member(chat_id, userbot.id)
@@ -146,37 +147,42 @@ def PlayWrapper(command):
                     get.status == ChatMemberStatus.BANNED
                     or get.status == ChatMemberStatus.RESTRICTED
                 ):
-                    return await message.reply_text(
-                        _["call_2"].format(
-                            app.mention, userbot.id, userbot.name, userbot.username
-                        ), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(text= "๏ 𝗨ɴʙᴀɴ 𝗔ssɪsᴛᴀɴᴛ ๏", callback_data=f"unban_assistant")]])
-                    )
+                    try:
+                        await app.unban_chat_member(chat_id, userbot.id)
+                        need_join = True
+                    except Exception:
+                        return await message.reply_text(
+                            _["call_2"].format(
+                                app.mention, userbot.id, userbot.name, userbot.username
+                            ),
+                            reply_markup=InlineKeyboardMarkup(
+                                [[InlineKeyboardButton(text="๏ 𝗨ɴʙᴀɴ 𝗔ssɪsᴛᴀɴᴛ ๏", callback_data="unban_assistant")]]
+                            ),
+                        )
+                elif get.status == ChatMemberStatus.LEFT:
+                    need_join = True
             except (UserNotParticipant, PeerIdInvalid):
+                need_join = True
+
+            if need_join:
                 myu = await message.reply_text(_["call_4"].format(app.mention))
                 joined = False
 
-                # ── For channels: bot adds the assistant directly ──
-                if message.command[0][0] == "c":
-                    try:
-                        await asyncio.sleep(1)
-                        await app.add_chat_members(chat_id, userbot.id)
-                        joined = True
-                    except UserAlreadyParticipant:
-                        joined = True
-                    except Exception:
-                        pass   # fall through to invite-link method
+                # ── 1. Try direct add_chat_members first (works for channels and groups when allowed) ──
+                try:
+                    await app.add_chat_members(chat_id, userbot.id)
+                    joined = True
+                except UserAlreadyParticipant:
+                    joined = True
+                except Exception:
+                    pass
 
-                # ── For groups (or channel fallback): join via invite link ──
+                # ── 2. Join via invite link ──
                 if not joined:
-                    if chat_id in links:
-                        invitelink = links[chat_id]
-                    else:
+                    invitelink = links.get(chat_id)
+                    if not invitelink:
                         if message.chat.username and message.command[0][0] != "c":
                             invitelink = message.chat.username
-                            try:
-                                await userbot.resolve_peer(invitelink)
-                            except:
-                                pass
                         else:
                             try:
                                 invitelink = await app.export_chat_invite_link(chat_id)
@@ -189,43 +195,77 @@ def PlayWrapper(command):
                                     _["call_3"].format(app.mention, type(e).__name__)
                                 )
 
+                    candidate_links = [invitelink]
                     if invitelink.startswith("https://t.me/+"):
-                        invitelink = invitelink.replace(
-                            "https://t.me/+", "https://t.me/joinchat/"
+                        candidate_links.append(
+                            invitelink.replace("https://t.me/+", "https://t.me/joinchat/")
                         )
-                    try:
-                        await asyncio.sleep(1)
-                        await userbot.join_chat(invitelink)
-                        joined = True
-                    except InviteRequestSent:
+                    elif invitelink.startswith("https://t.me/joinchat/"):
+                        candidate_links.append(
+                            invitelink.replace("https://t.me/joinchat/", "https://t.me/+")
+                        )
+
+                    last_err = None
+                    for cand in candidate_links:
                         try:
-                            await app.approve_chat_join_request(chat_id, userbot.id)
+                            await asyncio.sleep(0.5)
+                            await userbot.join_chat(cand)
+                            joined = True
+                            links[chat_id] = cand
+                            break
+                        except InviteRequestSent:
+                            try:
+                                await app.approve_chat_join_request(chat_id, userbot.id)
+                                await asyncio.sleep(1)
+                                await myu.edit(_["call_5"].format(app.mention))
+                                joined = True
+                                links[chat_id] = cand
+                                break
+                            except Exception as e:
+                                last_err = e
+                        except UserAlreadyParticipant:
+                            joined = True
+                            links[chat_id] = cand
+                            break
                         except Exception as e:
+                            last_err = e
+
+                    if not joined and last_err is not None:
+                        # Refresh expired invite link once if cached link failed
+                        try:
+                            fresh_link = await app.export_chat_invite_link(chat_id)
+                            await userbot.join_chat(fresh_link)
+                            joined = True
+                            links[chat_id] = fresh_link
+                        except UserAlreadyParticipant:
+                            joined = True
+                        except InviteRequestSent:
+                            try:
+                                await app.approve_chat_join_request(chat_id, userbot.id)
+                                joined = True
+                            except Exception as e2:
+                                await myu.delete()
+                                return await message.reply_text(
+                                    _["call_3"].format(app.mention, type(e2).__name__)
+                                )
+                        except Exception as e2:
                             await myu.delete()
                             return await message.reply_text(
-                                _["call_3"].format(app.mention, type(e).__name__)
+                                _["call_3"].format(app.mention, type(e2).__name__)
                             )
-                        await asyncio.sleep(3)
-                        await myu.edit(_["call_5"].format(app.mention))
-                        joined = True
-                    except UserAlreadyParticipant:
-                        joined = True
-                    except Exception as e:
-                        await myu.delete()
-                        return await message.reply_text(
-                            _["call_3"].format(app.mention, type(e).__name__)
-                        )
-
-                    links[chat_id] = invitelink
-
-                try:
-                    await userbot.resolve_peer(chat_id)
-                except:
-                    pass
 
                 try:
                     await myu.delete()
-                except:
+                except Exception:
+                    pass
+
+            # Ensure assistant has the chat peer cached for PyTgCalls
+            try:
+                await userbot.resolve_peer(chat_id)
+            except Exception:
+                try:
+                    await userbot.get_chat(chat_id)
+                except Exception:
                     pass
 
         return await command(

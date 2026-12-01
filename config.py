@@ -28,7 +28,7 @@ BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 # Bot and owner info
 OWNER_USERNAME = getenv("OWNER_USERNAME", "Dark_ParadiseX").lstrip("@")
 BOT_USERNAME = getenv("BOT_USERNAME", "RosumiMusicBot").lstrip("@")
-BOT_NAME = getenv("BOT_NAME", "NOBITA X PRIME")
+BOT_NAME = getenv("BOT_NAME", "ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ")
 ASSUSERNAME = getenv("ASSUSERNAME", "").lstrip("@")
 
 # AI Chatbot
@@ -127,7 +127,7 @@ SUPPORT_GROUP = getenv("SUPPORT_GROUP", SUPPORT_CHAT)
 SHASHANK_IMG = getenv("SHASHANK_IMG", "https://files.catbox.moe/ky6ln3.jpg").split(",") if "," in getenv("SHASHANK_IMG", "") else [getenv("SHASHANK_IMG", "https://files.catbox.moe/ky6ln3.jpg")]
 
 # Rotating start media (used by the /start command)
-START_MEDIA = [
+_DEFAULT_START_MEDIA = [
     "https://files.catbox.moe/xsghmf.jpg",
     "https://files.catbox.moe/ggza0a.jpg",
     "https://files.catbox.moe/4gyln0.jpg",
@@ -136,8 +136,13 @@ START_MEDIA = [
     "https://files.catbox.moe/anxzbv.mp4",
     "https://files.catbox.moe/0j1ni8.mp4",
 ]
+START_MEDIA = (
+    [u.strip() for u in getenv("START_MEDIA", "").split(",") if u.strip()]
+    if getenv("START_MEDIA", "").strip()
+    else list(_DEFAULT_START_MEDIA)
+)
 # Existing help/reload handlers send photo messages only.
-START_PICS = START_MEDIA[:5]
+START_PICS = [u for u in START_MEDIA if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or START_MEDIA[:5]
 
 PING_VIDEO_URL = getenv("PING_VIDEO_URL", "https://files.catbox.moe/bdqzje.mp4")
 
@@ -155,7 +160,7 @@ SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "https://files.catbox.mo
 SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
 GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", "https://files.catbox.moe/apbxin.jpg")
 WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", "https://files.catbox.moe/a86v1l.png")
-BRAND_NAME = getenv("BRAND_NAME", BOT_NAME)
+BRAND_NAME = getenv("BRAND_NAME", "𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄❤️‍🔥")
 MUST_JOIN = getenv("MUST_JOIN", "")
 
 

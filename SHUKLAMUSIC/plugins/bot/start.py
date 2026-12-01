@@ -66,10 +66,92 @@ GREET = [
 def _next_start_media(user_id):
     """Return the next configured start asset for this user in a stable cycle."""
     key = user_id or 0
+    media_list = config.START_MEDIA or YUMI_PICS
     index = _START_MEDIA_INDEX.get(key, 0)
-    media = YUMI_PICS[index % len(YUMI_PICS)]
+    media = media_list[index % len(media_list)]
     _START_MEDIA_INDEX[key] = index + 1
     return media
+
+
+@app.on_message(filters.command(["images", "setimg"]) & (filters.user(config.OWNER_ID) | SUDOERS))
+async def manage_bot_images(client, message: Message):
+    cmd = message.command[0].lower()
+    if cmd == "images" or (len(message.command) < 2 and not message.reply_to_message):
+        text = (
+            "🖼️ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ɪᴍᴀɢᴇ ᴍᴀɴᴀɢᴇʀ</b>\n\n"
+            f"• <b>start:</b> <code>{', '.join(config.START_MEDIA[:3])}</code> ({len(config.START_MEDIA)} items)\n"
+            f"• <b>ping:</b> <code>{config.PING_IMG_URL}</code>\n"
+            f"• <b>stats:</b> <code>{config.STATS_IMG_URL}</code>\n"
+            f"• <b>playlist:</b> <code>{config.PLAYLIST_IMG_URL}</code>\n"
+            f"• <b>stream:</b> <code>{config.STREAM_IMG_URL}</code>\n"
+            f"• <b>welcome:</b> <code>{config.WELCOME_BACKGROUND_URL}</code>\n"
+            f"• <b>game:</b> <code>{config.GAME_BACKGROUND_URL}</code>\n\n"
+            "<b>ᴄʜᴀɴɢᴇ ᴀɴʏ ɪᴍᴀɢᴇ:</b>\n"
+            "• <code>/setimg start https://files.catbox.moe/xxx.jpg</code> (comma-separated supported)\n"
+            "• <code>/setimg ping https://files.catbox.moe/xxx.mp4</code>\n"
+            "• <code>/setimg stats https://files.catbox.moe/xxx.jpg</code>\n"
+            "• <code>/setimg all https://files.catbox.moe/xxx.jpg</code>\n"
+            "• Or reply to any Photo/Video with <code>/setimg start</code> (auto-uploads to Catbox)!"
+        )
+        return await message.reply_text(text, disable_web_page_preview=True)
+
+    target = message.command[1].lower() if len(message.command) >= 2 else "start"
+    url_arg = message.command[2].strip() if len(message.command) >= 3 else ""
+
+    if not url_arg and message.reply_to_message:
+        rep = message.reply_to_message
+        if rep.photo or rep.video or rep.document or rep.animation:
+            status = await message.reply_text("⏳ ᴜᴘʟᴏᴀᴅɪɴɢ ᴍᴇᴅɪᴀ ᴛᴏ ᴄᴀᴛʙᴏx.ᴍᴏᴇ...")
+            dl_path = await rep.download()
+            try:
+                form = aiohttp.FormData()
+                form.add_field("reqtype", "fileupload")
+                form.add_field("fileToUpload", open(dl_path, "rb"), filename=os.path.basename(dl_path))
+                async with aiohttp.ClientSession() as session:
+                    async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
+                        if resp.status == 200:
+                            url_arg = (await resp.text()).strip()
+                await status.delete()
+            except Exception as e:
+                await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {e}")
+                return
+            finally:
+                if dl_path and os.path.exists(dl_path):
+                    os.remove(dl_path)
+        elif rep.text:
+            url_arg = rep.text.strip()
+
+    if not url_arg or not url_arg.startswith("http"):
+        return await message.reply_text("❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ ʟɪɴᴋ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ.")
+
+    urls = [u.strip() for u in url_arg.split(",") if u.strip().startswith("http")]
+    first_url = urls[0]
+
+    if target in ("start", "all"):
+        config.START_MEDIA = urls
+        YUMI_PICS[:] = urls
+        config.START_IMG_URL = first_url
+        config.START_PICS = [u for u in urls if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or urls
+    if target in ("ping", "all"):
+        config.PING_IMG_URL = first_url
+        config.PING_VIDEO_URL = first_url
+    if target in ("stats", "all"):
+        config.STATS_IMG_URL = first_url
+    if target in ("playlist", "all"):
+        config.PLAYLIST_IMG_URL = first_url
+    if target in ("stream", "all"):
+        config.STREAM_IMG_URL = first_url
+        config.TELEGRAM_AUDIO_URL = first_url
+        config.TELEGRAM_VIDEO_URL = first_url
+    if target in ("welcome", "all"):
+        config.WELCOME_BACKGROUND_URL = first_url
+    if target in ("game", "all"):
+        config.GAME_BACKGROUND_URL = first_url
+
+    await message.reply_text(
+        f"✅ <b>Updated <code>{target}</code> image(s) successfully!</b>\n🔗 <code>{url_arg}</code>",
+        disable_web_page_preview=True,
+    )
 
 
 async def _reply_start_media(message, *, caption, reply_markup, user_id=None, has_spoiler=True):
@@ -212,15 +294,15 @@ async def start_pm(client, message: Message, _):
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>ᴅɪηɢ ᴅᴏηɢ...❤️‍🔥</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝙽𝙾𝙱𝙸𝚃𝙰")
+        await loading_1.edit_text("𝚁𝙾𝚂𝚄𝙼𝙸")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝗡𝗢𝗕𝗜𝗧𝗔 𝗫")
+        await loading_1.edit_text("𝗥𝗢𝗦𝗨𝗠𝗜 𝗠𝗨𝗦𝗜𝗖")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝒩𝑜𝒷𝒾𝓉𝒶 𝒳 𝒫𝓇𝒾𝓂𝑒")
+        await loading_1.edit_text("𝑅𝑜𝓈𝓊𝓂𝒾 𝑀𝓊𝓈𝒾𝒸 𝐵𝑜𝓉")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝔑𝔬𝔟𝔦𝔱𝔞 𝔛 𝔓𝔯𝔦𝔪𝔢 ♪")
+        await loading_1.edit_text("ℜ𝔬𝔰𝔲𝔪𝔦 𝔐𝔲𝔰𝔦𝔠 ♪")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("<b>ᴅ ε ν ι ʟ !! X alfa 🚀</b>")
+        await loading_1.edit_text("<b>𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄 ❤️‍🔥 🚀</b>")
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>sᴛᴀʀᴛᴇᴅ!🚀</b>")
         await asyncio.sleep(0.3)
@@ -389,14 +471,14 @@ async def start_pm(client, message: Message, _):
                     await app.send_video(
                         chat_id=message.chat.id,
                         video=out_file,
-                        caption=f"🎬 <b>HD ᴠɪᴅᴇᴏ — ɴᴏʙɪᴛᴀ 𝗫 ᴘʀɪᴍᴇ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
+                        caption=f"🎬 <b>HD ᴠɪᴅᴇᴏ — ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
                         supports_streaming=True,
                     )
                 else:
                     await app.send_audio(
                         chat_id=message.chat.id,
                         audio=out_file,
-                        caption=f"🎵 <b>HD ᴀᴜᴅɪᴏ — ɴᴏʙɪᴛᴀ 𝗫 ᴘʀɪᴍᴇ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
+                        caption=f"🎵 <b>HD ᴀᴜᴅɪᴏ — ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
                     )
             except Exception:
                 try:

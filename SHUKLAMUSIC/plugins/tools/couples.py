@@ -44,7 +44,7 @@ def ap(eid, fb):
 POLICE = [
     [
         InlineKeyboardButton(
-            text="❤️‍🔥 ɴᴏʙɪᴛᴀ x ᴘʀɪᴍᴇ ❤️‍🔥",
+            text="❤️‍🔥 𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄 ❤️‍🔥",
             url=f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}",
             style=ButtonStyle.SUCCESS,
             icon_custom_emoji_id=_AP_LOVE,

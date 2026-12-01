@@ -67,49 +67,49 @@ FONT_OPTIONS = [
     ("inverted",     "ᴉnʌǝɹʇǝp"),
 ]
 
-# Preview strings — "NOBITA X PRIME" in each font style
+# Preview strings — "DARK PARADISE" in each font style
 FONT_PREVIEW = {
-    "typewriter":  "𝙽𝙾𝙱𝙸𝚃𝙰 𝚇 𝙿𝚁𝙸𝙼𝙴",
-    "outline":     "𝕹𝕺𝕭𝕴𝕿𝕬 𝖃 𝕻𝕽𝕴𝕸𝕰",
-    "serief":      "𝐍𝐎𝐁𝐈𝐓𝐀 𝐗 𝐏𝐑𝐈𝐌𝐄",
-    "bold_cool":   "𝑵𝑶𝑩𝑰𝑻𝑨 𝑿 𝑷𝑹𝑰𝑴𝑬",
-    "cool":        "𝑁𝑂𝐵𝐼𝑇𝐴 𝑋 𝑃𝑅𝐼𝑀𝐸",
-    "smallcap":    "ɴᴏʙɪᴛᴀ x ᴘʀɪᴍᴇ",
-    "script":      "𝒩ℴ𝒷𝒾𝓉𝒶 𝒳 𝒫𝓇𝒾𝓂𝑒",
-    "bold_script": "𝓝𝓞𝓑𝓘𝓣𝓐 𝓧 𝓟𝓡𝓘𝓜𝓔",
-    "tiny":        "ᴺᴼᴮᴵᵀᴬ ˣ ᴾᴿᴵᴹᴱ",
-    "comic":       "ᑎOᗷITᗩ ᙖ ᑭᖇIᗰE",
-    "san":         "𝗡𝗢𝗕𝗜𝗧𝗔 𝗫 𝗣𝗥𝗜𝗠𝗘",
-    "slant_san":   "𝙉𝙊𝘽𝙄𝙏𝘼 𝙓 𝙋𝙍𝙄𝙈𝙀",
-    "slant":       "𝘕𝘖𝘉𝘐𝘛𝘈 𝘟 𝘗𝘙𝘐𝘔𝘌",
-    "sim":         "𝖭𝖮𝖡𝖨𝖳𝖠 𝖷 𝖯𝖱𝖨𝖬𝖤",
-    "circles":     "Ⓝ︎Ⓞ︎Ⓑ︎Ⓘ︎Ⓣ︎Ⓐ︎ Ⓧ︎ Ⓟ︎Ⓡ︎Ⓘ︎Ⓜ︎Ⓔ︎",
-    "dark_circle": "🅝︎🅞︎🅑︎🅘︎🅣︎🅐︎ 🅧︎ 🅟︎🅡︎🅘︎🅜︎🅔︎",
-    "gothic":      "𝔑𝔬𝔟𝔦𝔱𝔞 𝔛 𝔓𝔯𝔦𝔪𝔢",
-    "bold_gothic": "𝕹𝖔𝖇𝖎𝖙𝖆 𝖃 𝕻𝖗𝖎𝖒𝖊",
-    "cloud":       "N͜͡O͜͡B͜͡I͜͡T͜͡A͜͡ X͜͡ P͜͡R͜͡I͜͡M͜͡E͜͡",
-    "happy":       "N̆̈Ŏ̈B̆̈Ĭ̈T̆̈Ă̈ X̆̈ P̆̈R̆̈Ĭ̈M̆̈Ĕ̈",
-    "sad":         "N̑̈Ȏ̈B̑̈Ȋ̈T̑̈Ȃ̈ X̑̈ P̑̈Ȓ̈Ȋ̈M̑̈Ȇ̈",
-    "special":     "🇳 🇴 🇧 🇮 🇹 🇦 🇽 🇵 🇷 🇮 🇲 🇪",
-    "square":      "🄽🄾🄱🄸🅃🄰 🅇 🄿🅁🄸🄼🄴",
-    "dark_square": "🅽🅾🅱🅸🆃🅰 🆇 🅿🆁🅸🅼🅴",
-    "andalucia":   "ꪀꪮ᥇ꪱ𝓽ꪖ ꪲ ρꪱ꥓ꫀ",
-    "manga":       "ᑎ口乃ノ丅卂 乂 卩尺ノ爪乇",
-    "stinky":      "N̾o̾b̾i̾t̾a̾ X̾ P̾r̾i̾m̾e̾",
-    "bubbles":     "N̥ͦo̥ͦb̥ͦi̥ͦt̥ͦḁͦ X̥ͦ P̥ͦr̥ͦi̥ͦm̥ͦe̥ͦ",
-    "underline":   "N͟o͟b͟i͟t͟a͟ X͟ P͟r͟i͟m͟e͟",
-    "ladybug":     "꒒ꍏꀷꀎꌃꀎꁅ ꊰ ꉣꋪꀤꂵꏂ",
-    "rays":        "N҉o҉b҉i҉t҉a҉ X҉ P҉r҉i҉m҉e҉",
-    "birds":       "N҈o҈b҈i҈t҈a҈ X҈ P҈r҈i҈m҈e҈",
-    "slash":       "N̸o̸b̸i̸t̸a̸ X̸ P̸r̸i̸m̸e̸",
-    "stop":        "N⃠o⃠b⃠i⃠t⃠a⃠ X⃠ P⃠r⃠i⃠m⃠e⃠",
-    "skyline":     "N̺͆o̺͆b̺͆i̺͆t̺͆a̺͆ X̺͆ P̺͆r̺͆i̺͆m̺͆e̺͆",
-    "arrows":      "N͎o͎b͎i͎t͎a͎ X͎ P͎r͎i͎m͎e͎",
-    "rvnes":       "ክሀᵽᎥ𝓽ᵽ ᤱ ᵽ𝓻Ꭵꎭꏹ",
-    "strike":      "N̶o̶b̶i̶t̶a̶ X̶ P̶r̶i̶m̶e̶",
-    "frozen":      "N༙o༙b༙i༙t༙a༙ X༙ P༙r༙i༙m༙e༙",
-    "fullwidth":   "Ｎｏｂｉｔａ Ｘ Ｐｒｉｍｅ",
-    "inverted":    "Nobita X Prime",   # applied at runtime via invert map
+    "typewriter":  "𝙳𝙰𝚁𝙺 𝙿𝙰𝚁𝙰𝙳𝙸𝚂𝙴",
+    "outline":     "𝕯𝕬𝕽𝕶 𝕻𝕬𝕽𝕬𝕯𝕴𝕾𝕰",
+    "serief":      "𝐃𝐀𝐑𝐊 𝐏𝐀𝐑𝐀𝐃𝐈𝐒𝐄",
+    "bold_cool":   "𝑫𝑨𝑹𝑲 𝑷𝑨𝑹𝑨𝑫𝑰𝑺𝑬",
+    "cool":        "𝐷𝐴𝑅𝐾 𝑃𝐴𝑅𝐴𝐷𝐼𝑆𝐸",
+    "smallcap":    "ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ",
+    "script":      "𝒟𝒶𝓇𝓀 𝒫𝒶𝓇𝒶𝒹𝒾𝓈𝑒",
+    "bold_script": "𝓓𝓐𝓡𝓚 𝓟𝓐𝓡𝓐𝓓𝓘𝓢𝓔",
+    "tiny":        "ᴰᴬᴿᴷ ᴾᴬᴿᴬᴰᴵˢᴱ",
+    "comic":       "ᗪᗩᖇK ᑭᗩᖇᗩᗪIᔕE",
+    "san":         "𝗗𝗔𝗥𝗞 𝗣𝗔𝗥𝗔𝗗𝗜𝗦𝗘",
+    "slant_san":   "𝘿𝘼𝙍𝙆 𝙋𝘼𝙍𝘼𝘿𝙄𝙎𝙀",
+    "slant":       "𝘋𝘈𝘙𝘒 𝘗𝘈𝘙𝘈𝘋𝘐𝘚𝘌",
+    "sim":         "𝖣𝖠𝖱𝖪 𝖯𝖠𝖱𝖠𝖣𝖨𝖲𝖤",
+    "circles":     "Ⓓ︎Ⓐ︎Ⓡ︎Ⓚ︎ Ⓟ︎Ⓐ︎Ⓡ︎Ⓐ︎Ⓓ︎Ⓘ︎Ⓢ︎Ⓔ︎",
+    "dark_circle": "🅓︎🅐︎🅡︎🅚︎ 🅟︎🅐︎🅡︎🅐︎🅓︎🅘︎🅢︎🅔︎",
+    "gothic":      "𝔇𝔞𝔯𝔨 𝔓𝔞𝔯𝔞𝔡𝔦𝔰𝔢",
+    "bold_gothic": "𝕯𝖆𝖗𝖐 𝕻𝖆𝖗𝖆𝖉𝖎𝖘𝖊",
+    "cloud":       "D͜͡A͜͡R͜͡K͜͡ P͜͡A͜͡R͜͡A͜͡D͜͡I͜͡S͜͡E͜͡",
+    "happy":       "D̆̈Ă̈R̆̈K̆̈ P̆̈Ă̈R̆̈Ă̈D̆̈Ĭ̈S̆̈Ĕ̈",
+    "sad":         "D̑̈Ȃ̈Ȓ̈K̑̈ P̑̈Ȃ̈Ȓ̈Ȃ̈D̑̈Ȋ̈S̑̈Ȇ̈",
+    "special":     "🇩 🇦 🇷 🇰 🇵 🇦 🇷 🇦 🇩 🇮 🇸 🇪",
+    "square":      "🄳🄰🅁🄺 🄿🄰🅁🄰🄳🄸🅂🄴",
+    "dark_square": "🅳🅰🆁🅺 🅿🅰🆁🅰🅳🅸🆂🅴",
+    "andalucia":   "ᦔꪖ𝘳𝘬 ρꪖ𝘳ꪖᦔꪱ𝘴ꫀ",
+    "manga":       "ᗪ卂尺Ҝ 卩卂尺卂ᗪ丨丂乇",
+    "stinky":      "D̾a̾r̾k̾ P̾a̾r̾a̾d̾i̾s̾e̾",
+    "bubbles":     "D̥ͦḁͦr̥ͦk̥ͦ P̥ͦḁͦr̥ͦḁͦd̥ͦi̥ͦs̥ͦe̥ͦ",
+    "underline":   "D͟a͟r͟k͟ P͟a͟r͟a͟d͟i͟s͟e͟",
+    "ladybug":     "ꀷꍏꋪꀘ ꉣꍏꋪꍏꀷꀤꌗꏂ",
+    "rays":        "D҉a҉r҉k҉ P҉a҉r҉a҉d҉i҉s҉e҉",
+    "birds":       "D҈a҈r҈k҈ P҈a҈r҈a҈d҈i҈s҈e҈",
+    "slash":       "D̸a̸r̸k̸ P̸a̸r̸a̸d̸i̸s̸e̸",
+    "stop":        "D⃠a⃠r⃠k⃠ P⃠a⃠r⃠a⃠d⃠i⃠s⃠e⃠",
+    "skyline":     "D̺͆a̺͆r̺͆k̺͆ P̺͆a̺͆r̺͆a̺͆d̺͆i̺͆s̺͆e̺͆",
+    "arrows":      "D͎a͎r͎k͎ P͎a͎r͎a͎d͎i͎s͎e͎",
+    "rvnes":       "ᎴᏗᏒᏦ ᵽᏗᏒᏗᎴᎥᏕꏹ",
+    "strike":      "D̶a̶r̶k̶ P̶a̶r̶a̶d̶i̶s̶e̶",
+    "frozen":      "D༙a༙r༙k༙ P༙a༙r༙a༙d༙i༙s༙e༙",
+    "fullwidth":   "Ｄａｒｋ Ｐａｒａｄｉｓｅ",
+    "inverted":    "Dark Paradise",
 }
 
 # ── Custom font transformers for non-library fonts ───────────────────────────
@@ -180,11 +180,11 @@ def _font_menu_keyboard(page: int = 1):
 
 
 def _font_menu_text(current_font, page: int = 1) -> str:
-    preview = FONT_PREVIEW.get(current_font, "ɴᴏʙɪᴛᴀ x ᴘʀɪᴍᴇ")
+    preview = FONT_PREVIEW.get(current_font, "ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ")
     if current_font == "fullwidth":
-        preview = apply_custom_font("Nobita X Prime", "fullwidth")
+        preview = apply_custom_font("Dark Paradise", "fullwidth")
     elif current_font == "inverted":
-        preview = apply_custom_font("Nobita X Prime", "inverted")
+        preview = apply_custom_font("Dark Paradise", "inverted")
     current_label = next((lbl for k, lbl in FONT_OPTIONS if k == current_font), "Default")
     total = len(FONT_OPTIONS)
     return (
@@ -278,9 +278,9 @@ async def set_user_font_cb(_, cq: CallbackQuery):
         )
         preview = FONT_PREVIEW.get(font_key, font_key)
         if font_key == "fullwidth":
-            preview = apply_custom_font("Nobita X Prime", "fullwidth")
+            preview = apply_custom_font("Dark Paradise", "fullwidth")
         elif font_key == "inverted":
-            preview = apply_custom_font("Nobita X Prime", "inverted")
+            preview = apply_custom_font("Dark Paradise", "inverted")
         await cq.answer(f"✅ Font set!\n{preview}", show_alert=True)
         current = font_key
 

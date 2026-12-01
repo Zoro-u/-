@@ -17,11 +17,25 @@ from datetime import datetime, timedelta
 from typing import Union
 from ntgcalls import ConnectionNotFound, TelegramServerError
 from pyrogram import Client
+from pyrogram.raw.types import UpdateGroupCall
 from pyrogram.types import InlineKeyboardMarkup
 from pytgcalls import PyTgCalls, exceptions, types
 from pytgcalls.pytgcalls_session import PyTgCallsSession
 import config
-from SHUKLAMUSIC import LOGGER, YouTube, app
+from SHUKLAMUSIC import LOGGER, YouTube, app, userbot
+
+# Patch Kurigram / modern Pyrogram UpdateGroupCall which uses `peer` instead of `chat_id`
+if not hasattr(UpdateGroupCall, "chat_id"):
+    def _ugc_chat_id(self):
+        peer = getattr(self, "peer", None)
+        if peer is None:
+            return None
+        return (
+            getattr(peer, "channel_id", None)
+            or getattr(peer, "chat_id", None)
+            or getattr(peer, "user_id", None)
+        )
+    UpdateGroupCall.chat_id = property(_ugc_chat_id)
 from SHUKLAMUSIC.misc import db
 from SHUKLAMUSIC.utils.database import (
     add_active_chat,
@@ -58,60 +72,25 @@ class Call(PyTgCalls):
     def __init__(self):
         PyTgCallsSession.notice_displayed = True
 
-        self.userbot1 = Client(
-            name="SHUKLAAss1",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING1),
-        )
+        self.userbot1 = userbot.one
         self.one = PyTgCalls(self.userbot1, cache_duration=100)
 
-        self.userbot2 = Client(
-            name="SHUKLAAss2",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING2),
-        )
+        self.userbot2 = userbot.two
         self.two = PyTgCalls(self.userbot2, cache_duration=100)
 
-        self.userbot3 = Client(
-            name="SHUKLAAss3",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING3),
-        )
+        self.userbot3 = userbot.three
         self.three = PyTgCalls(self.userbot3, cache_duration=100)
 
-        self.userbot4 = Client(
-            name="SHUKLAAss4",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING4),
-        )
+        self.userbot4 = userbot.four
         self.four = PyTgCalls(self.userbot4, cache_duration=100)
 
-        self.userbot5 = Client(
-            name="SHUKLAAss5",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING5),
-        )
+        self.userbot5 = userbot.five
         self.five = PyTgCalls(self.userbot5, cache_duration=100)
 
-        self.userbot6 = Client(
-            name="SHUKLAAss6",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING6),
-        )
+        self.userbot6 = userbot.six
         self.six = PyTgCalls(self.userbot6, cache_duration=100)
 
-        self.userbot7 = Client(
-            name="SHUKLAAss7",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            session_string=str(config.STRING7),
-        )
+        self.userbot7 = userbot.seven
         self.seven = PyTgCalls(self.userbot7, cache_duration=100)
 
     def _build_stream(

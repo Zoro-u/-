@@ -91,42 +91,16 @@ async def _shruti_download(vidid: str, out_file: str, tmp_file: str) -> bool:
 
 
 async def _ytdlp_download(vidid: str, out_file: str) -> bool:
-    """Fallback: download via yt-dlp using format 18 (no SABR/PO-token needed).
-    Returns True on success."""
-    import asyncio, glob as _glob
-    url = f"https://www.youtube.com/watch?v={vidid}"
-    tmp_out = out_file + ".ytdl"
+    """Fallback: download via Youtube.download_song (includes JioSaavn & SoundCloud fallbacks)."""
+    import shutil
+    from SHUKLAMUSIC.platforms.Youtube import download_song
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "yt-dlp",
-            # Format 18 = 360p combined H.264+AAC, plain HTTPS, no bot-detection issues.
-            "-f", "18/bestaudio[ext=m4a]/bestaudio/best",
-            "-x", "--audio-format", "mp3",
-            "--audio-quality", "0",
-            "--no-playlist",
-            "--extractor-args", "youtube:player_client=android,mweb",
-            "--no-check-certificate",
-            "--geo-bypass",
-            "-o", tmp_out,
-            url,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=300)
-        # Find the output file (yt-dlp appends extension automatically)
-        for candidate in [tmp_out, tmp_out + ".mp3"] + _glob.glob(tmp_out + "*"):
-            if os.path.exists(candidate) and os.path.getsize(candidate) > 10_000:
-                os.replace(candidate, out_file)
-                return True
+        dl_path = await download_song(vidid)
+        if dl_path and os.path.exists(dl_path) and os.path.getsize(dl_path) > 10_000:
+            shutil.copyfile(dl_path, out_file)
+            return True
     except Exception:
         pass
-    # cleanup any partial files
-    import glob
-    for f in glob.glob(tmp_out + "*"):
-        try:
-            os.remove(f)
-        except Exception:
-            pass
     return False
 
 
@@ -160,7 +134,7 @@ async def _download_and_send(chat_id: int, vidid: str, status_msg):
         await app.send_audio(
             chat_id=chat_id,
             audio=out_file,
-            caption=f"🎵 <b>ɴᴏʙɪᴛᴀ 𝗫 ᴘʀɪᴍᴇ ᴍᴜsɪᴄ — ᴍɪɴɪ ᴀᴘᴘ ᴅᴏᴡɴʟᴏᴀᴅ</b>\n\n{_POWERED}",
+            caption=f"🎵 <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ᴍɪɴɪ ᴀᴘᴘ ᴅᴏᴡɴʟᴏᴀᴅ</b>\n\n{_POWERED}",
         )
     except Exception:
         try:

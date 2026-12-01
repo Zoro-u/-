@@ -343,6 +343,7 @@ async def _convert_to_wav(mp3_path: str) -> str:
                 "-ac", "2",               # stereo
                 "-acodec", "pcm_s16le",   # raw PCM – zero decode overhead during stream
                 "-map_metadata", "-1",    # strip tags (smaller, faster seek)
+                "-f", "wav",
                 tmp,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -392,7 +393,154 @@ def _cleanup_wav_cache(keep: int = 25) -> None:
         pass
 
 
-async def download_song(link: str) -> str:
+import base64
+import glob as _glob
+import json as _json
+import sys
+
+
+def _decrypt_saavn_url(enc_url: str) -> str:
+    from Crypto.Cipher import DES
+    cipher = DES.new(b"38346591", DES.MODE_ECB)
+    raw = cipher.decrypt(base64.b64decode(enc_url.strip()))
+    pad_len = raw[-1]
+    dec = raw[:-pad_len].decode("utf-8")
+    return dec.replace("_96.mp4", "_320.mp4").replace("_160.mp4", "_320.mp4")
+
+
+def _clean_search_title(raw_title: str) -> str:
+    cleaned = re.sub(r"[\(\[\{].*?[\)\]\}]", " ", raw_title or "")
+    cleaned = re.sub(
+        r"(?i)\b(official\s*(music\s*)?video|full\s*video|lyric(al|s)?(\s*video)?|audio|hd|4k|8k|remastered|season\s*\d+)\b",
+        " ",
+        cleaned,
+    )
+    cleaned = re.sub(r"[|•\-–—_:/\\]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or (raw_title or "").strip()
+
+
+async def _resolve_track_title(video_id: str, title_hint: str = None) -> str:
+    if title_hint and len(str(title_hint).strip()) > 2:
+        return str(title_hint).strip()
+    items = await _yt_api_video(video_id)
+    if items and items[0].get("title"):
+        return items[0]["title"]
+    oem = await _oembed_track(video_id)
+    if oem and oem.get("title"):
+        return oem["title"]
+    return ""
+
+
+async def _download_from_jiosaavn(title: str, target_path: str) -> bool:
+    clean = _clean_search_title(title)
+    if not clean:
+        return False
+    # Primary keyword (first word >= 3 chars) must appear in Saavn song title to avoid mismatches
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", clean) if len(w) >= 3]
+    primary_word = words[0] if words else ""
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        async with aiohttp.ClientSession(headers=headers) as session:
+            async with session.get(
+                "https://www.jiosaavn.com/api.php",
+                params={
+                    "__call": "search.getResults",
+                    "_format": "json",
+                    "_marker": "0",
+                    "api_version": "4",
+                    "ctx": "web6dot0",
+                    "q": clean,
+                    "p": "1",
+                    "n": "5",
+                },
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    return False
+                data = _json.loads(await resp.text())
+            results = data.get("results") or []
+            for item in results:
+                stitle = (item.get("title") or "").lower()
+                if primary_word and primary_word not in stitle:
+                    continue
+                enc = (item.get("more_info") or {}).get("encrypted_media_url")
+                if not enc:
+                    continue
+                media_url = _decrypt_saavn_url(enc)
+                tmp_saavn = target_path + ".saavn"
+                async with session.get(
+                    media_url,
+                    timeout=aiohttp.ClientTimeout(total=25),
+                ) as dresp:
+                    if dresp.status != 200:
+                        media_url = media_url.replace("_320.mp4", "_160.mp4")
+                        dresp = await session.get(
+                            media_url,
+                            timeout=aiohttp.ClientTimeout(total=25),
+                        )
+                    if dresp.status == 200:
+                        with open(tmp_saavn, "wb") as f:
+                            async for chunk in dresp.content.iter_chunked(131072):
+                                f.write(chunk)
+                        if os.path.exists(tmp_saavn) and os.path.getsize(tmp_saavn) > 50_000:
+                            os.replace(tmp_saavn, target_path)
+                            _LOGGER.info(f"[download_song] Downloaded via JioSaavn 320kbps: {clean}")
+                            return True
+                if os.path.exists(tmp_saavn):
+                    try:
+                        os.remove(tmp_saavn)
+                    except Exception:
+                        pass
+    except Exception as exc:
+        _LOGGER.warning(f"[download_song] JioSaavn fallback error for '{clean}': {exc}")
+    return False
+
+
+async def _download_from_soundcloud(title: str, target_path: str) -> bool:
+    clean = _clean_search_title(title)
+    if not clean:
+        return False
+    tmp_sc = target_path + ".sc"
+    try:
+        sc_args = [
+            sys.executable, "-m", "yt_dlp",
+            "-f", "bestaudio/best",
+            "--concurrent-fragments", "8",
+            "--no-playlist",
+            "--no-check-certificate",
+            "--geo-bypass",
+            "-o", f"{tmp_sc}.%(ext)s",
+            f"scsearch1:{clean}",
+        ]
+        proc = await asyncio.create_subprocess_exec(
+            *sc_args,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=90)
+        for candidate in _glob.glob(tmp_sc + "*"):
+            if os.path.exists(candidate) and os.path.getsize(candidate) > 20_000:
+                os.replace(candidate, target_path)
+                _LOGGER.info(f"[download_song] Downloaded via SoundCloud fallback: {clean}")
+                return True
+        if proc.returncode != 0 and stderr_data:
+            _LOGGER.warning(
+                f"[download_song] SoundCloud yt-dlp exited {proc.returncode}: "
+                + stderr_data.decode(errors="replace")[-300:]
+            )
+    except Exception as exc:
+        _LOGGER.warning(f"[download_song] SoundCloud fallback exception for '{clean}': {exc}")
+    finally:
+        for f in _glob.glob(tmp_sc + "*"):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+    return False
+
+
+async def download_song(link: str, title_hint: str = None) -> str:
     video_id = _download_video_id(link)
     if not video_id or len(video_id) < 3:
         return None
@@ -422,7 +570,6 @@ async def download_song(link: str) -> str:
                                     f"[download_song] downloader API returned HTTP {resp.status}"
                                 )
                                 break
-                            # Reject non-audio responses (e.g. rate-limit JSON)
                             content_type = resp.content_type or ""
                             if not _is_media_response(content_type, "audio"):
                                 _LOGGER.warning(
@@ -433,12 +580,10 @@ async def download_song(link: str) -> str:
                             with open(tmp_dl, "wb") as f:
                                 async for chunk in resp.content.iter_chunked(131072):
                                     f.write(chunk)
-                            # Require at least 50 KB — real MP3 is always larger
                             if os.path.exists(tmp_dl) and os.path.getsize(tmp_dl) > 50_000:
                                 os.replace(tmp_dl, mp3_path)
                                 downloaded = True
                                 break
-                            # Too small → not real audio; clean up and fall through
                             if os.path.exists(tmp_dl):
                                 os.remove(tmp_dl)
                 except Exception as exc:
@@ -449,46 +594,34 @@ async def download_song(link: str) -> str:
                         except Exception:
                             pass
                     if attempt == 0:
-                        await asyncio.sleep(2)   # brief pause before retry
-        else:
-            _LOGGER.warning(
-                "[download_song] SHRUTI_API_KEY is not configured; trying yt-dlp fallback"
-            )
+                        await asyncio.sleep(2)
 
-        # ── 2b. Fallback to yt-dlp if ShrutiAPI failed ──
+        # ── 2b. Fallback to yt-dlp (YouTube direct) ──
         if not downloaded or not (os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 50_000):
             yt_url = f"https://www.youtube.com/watch?v={video_id}" if "youtube" not in link else link
             tmp_ytdl = mp3_path + ".ytdl"
             try:
                 _ytdlp_args = [
-                    "yt-dlp",
-                    # Best quality audio — mweb+tv_embedded work without PO tokens
+                    sys.executable, "-m", "yt_dlp",
+                    "--js-runtimes", "node",
                     "-f", "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
-                    "-x", "--audio-format", "mp3",
-                    "--audio-quality", "0",
+                    "--concurrent-fragments", "8",
                     "--no-playlist",
-                    "--extractor-args", "youtube:player_client=tv_embedded,mweb,android",
+                    "--extractor-args", "youtube:player_client=android_vr,mweb,tv",
                     "--no-check-certificate",
                     "--geo-bypass",
                 ]
                 _cookies = _cookies_file()
                 if _cookies:
                     _ytdlp_args += ["--cookies", _cookies]
-                _ytdlp_args += ["-o", tmp_ytdl, yt_url]
+                _ytdlp_args += ["-o", f"{tmp_ytdl}.%(ext)s", yt_url]
                 proc = await asyncio.create_subprocess_exec(
                     *_ytdlp_args,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.PIPE,
                 )
-                _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=300)
-                if proc.returncode != 0 and stderr_data:
-                    _LOGGER.warning(
-                        f"[download_song] yt-dlp exited {proc.returncode} for {video_id}: "
-                        + stderr_data.decode(errors="replace")[-400:]
-                    )
-                # yt-dlp may append .mp3 extension
-                import glob as _glob
-                for candidate in [tmp_ytdl, tmp_ytdl + ".mp3"] + _glob.glob(tmp_ytdl + "*"):
+                _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=60)
+                for candidate in _glob.glob(tmp_ytdl + "*"):
                     if os.path.exists(candidate) and os.path.getsize(candidate) > 10_000:
                         os.replace(candidate, mp3_path)
                         downloaded = True
@@ -496,12 +629,19 @@ async def download_song(link: str) -> str:
             except Exception as _ytdl_exc:
                 _LOGGER.warning(f"[download_song] yt-dlp exception for {video_id}: {_ytdl_exc}")
             finally:
-                import glob as _glob
                 for f in _glob.glob(tmp_ytdl + "*"):
                     try:
                         os.remove(f)
                     except Exception:
                         pass
+
+        # ── 2c. Fast JioSaavn 320kbps & SoundCloud concurrent fallback ──
+        if not downloaded or not (os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 20_000):
+            track_title = await _resolve_track_title(video_id, title_hint=title_hint)
+            if track_title:
+                downloaded = await _download_from_jiosaavn(track_title, mp3_path)
+                if not downloaded:
+                    downloaded = await _download_from_soundcloud(track_title, mp3_path)
 
         if not downloaded or not (os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 0):
             return None
@@ -516,7 +656,7 @@ async def download_song(link: str) -> str:
     return result
 
 
-async def download_video(link: str) -> str:
+async def download_video(link: str, title_hint: str = None) -> str:
     video_id = _download_video_id(link)
     if not video_id or len(video_id) < 3:
         return None
@@ -538,12 +678,7 @@ async def download_video(link: str) -> str:
                     params={"url": video_id, "type": "video", "api_key": API_KEY},
                     timeout=aiohttp.ClientTimeout(total=20),
                 ) as resp:
-                    if resp.status != 200:
-                        _LOGGER.warning(
-                            f"[download_video] downloader API returned HTTP {resp.status}"
-                        )
-                    else:
-                        # Reject non-video responses (e.g. rate-limit JSON)
+                    if resp.status == 200:
                         content_type = resp.content_type or ""
                         if _is_media_response(content_type, "video"):
                             tmp_dl = file_path + ".dl"
@@ -555,29 +690,21 @@ async def download_video(link: str) -> str:
                                 downloaded = True
                             elif os.path.exists(tmp_dl):
                                 os.remove(tmp_dl)
-                        else:
-                            _LOGGER.warning(
-                                f"[download_video] downloader API returned {content_type}"
-                            )
         except Exception as exc:
             _LOGGER.warning(f"[download_video] downloader API error: {exc}")
-    else:
-        _LOGGER.warning(
-            "[download_video] SHRUTI_API_KEY is not configured; trying yt-dlp fallback"
-        )
 
     # ── 2. Fallback to yt-dlp ──
     if not downloaded:
         tmp_ytdl = file_path + ".ytdl"
         try:
             _ytdlp_args = [
-                "yt-dlp",
-                # Prefer 1080p H.264/AVC + best audio — mweb+tv_embedded need no PO tokens.
-                # AVC (H.264) preferred over VP9/AV1 for maximum Telegram VC compatibility.
+                sys.executable, "-m", "yt_dlp",
+                "--js-runtimes", "node",
                 "-f", "bestvideo[height<=1080][ext=mp4][vcodec^=avc]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
                 "--merge-output-format", "mp4",
+                "--concurrent-fragments", "8",
                 "--no-playlist",
-                "--extractor-args", "youtube:player_client=tv_embedded,mweb,android",
+                "--extractor-args", "youtube:player_client=android_vr,mweb,tv",
                 "--no-check-certificate",
                 "--geo-bypass",
             ]
@@ -590,13 +717,7 @@ async def download_video(link: str) -> str:
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=120)
-            if proc.returncode != 0 and stderr_data:
-                _LOGGER.warning(
-                    f"[download_video] yt-dlp exited {proc.returncode} for {video_id}: "
-                    + stderr_data.decode(errors="replace")[-400:]
-                )
-            import glob as _glob
+            _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=90)
             for candidate in [tmp_ytdl, tmp_ytdl + ".mp4"] + _glob.glob(tmp_ytdl + "*"):
                 if os.path.exists(candidate) and os.path.getsize(candidate) > 10_000:
                     os.replace(candidate, file_path)
@@ -605,12 +726,43 @@ async def download_video(link: str) -> str:
         except Exception as _ytdl_exc:
             _LOGGER.warning(f"[download_video] yt-dlp exception for {video_id}: {_ytdl_exc}")
         finally:
-            import glob as _glob
             for f in _glob.glob(tmp_ytdl + "*"):
                 try:
                     os.remove(f)
                 except Exception:
                     pass
+
+    # ── 3. Fallback: Synthesize 720p H.264 MP4 from Audio + Thumbnail if YouTube blocked video ──
+    if not downloaded:
+        try:
+            audio_file = await download_song(link, title_hint=title_hint)
+            if audio_file and os.path.exists(audio_file):
+                from SHUKLAMUSIC.utils.thumbnails import get_thumb
+                thumb_path = await get_thumb(video_id)
+                tmp_mp4 = file_path + ".synth.mp4"
+                proc = await asyncio.create_subprocess_exec(
+                    "ffmpeg", "-y",
+                    "-loop", "1",
+                    "-framerate", "2",
+                    "-i", thumb_path,
+                    "-i", audio_file,
+                    "-c:v", "libx264",
+                    "-preset", "ultrafast",
+                    "-tune", "stillimage",
+                    "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+                    "-c:a", "aac",
+                    "-b:a", "192k",
+                    "-shortest",
+                    tmp_mp4,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                await asyncio.wait_for(proc.communicate(), timeout=60)
+                if os.path.exists(tmp_mp4) and os.path.getsize(tmp_mp4) > 50_000:
+                    os.replace(tmp_mp4, file_path)
+                    downloaded = True
+        except Exception as exc:
+            _LOGGER.warning(f"[download_video] synth video fallback failed for {video_id}: {exc}")
 
     if downloaded and os.path.exists(file_path) and os.path.getsize(file_path) > 0:
         return file_path
@@ -956,10 +1108,11 @@ class YouTubeAPI:
         if videoid:
             link = self.base + link
         try:
+            th = title if isinstance(title, str) else None
             if video:
-                downloaded_file = await download_video(link)
+                downloaded_file = await download_video(link, title_hint=th)
             else:
-                downloaded_file = await download_song(link)
+                downloaded_file = await download_song(link, title_hint=th)
             if downloaded_file:
                 return downloaded_file, True
             return None, False

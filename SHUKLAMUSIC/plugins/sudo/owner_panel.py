@@ -210,7 +210,7 @@ async def owner_guide_cmd(_, message: Message):
         return await message.reply_text("❌ Sirf Owner ke liye hai.")
 
     await message.reply_text(
-        "╔══「 👑 <b>NOBITA X PRIME — Owner Guide</b> 」\n"
+        "╔══「 👑 <b>ROSUMI MUSIC BOT — Owner Guide</b> 」\n"
         "║\n"
         "║  Sab commands ki poori list neeche hai.\n"
         "║  Har section alag message mein aayega.\n"
@@ -349,7 +349,7 @@ async def stats_private(_, message: Message):
         chats = await get_served_chats()
         users = await get_served_users()
         await message.reply_text(
-            "📊 <b>NOBITA X PRIME — Bot Stats</b>\n\n"
+            "📊 <b>ROSUMI MUSIC BOT — Bot Stats</b>\n\n"
             f"👥 <b>Groups:</b> <code>{len(chats)}</code>\n"
             f"👤 <b>Users:</b> <code>{len(users)}</code>\n\n"
             "Use <code>/rmstats</code> for the same, or <code>/rmqueue &lt;chat_id&gt;</code> "
