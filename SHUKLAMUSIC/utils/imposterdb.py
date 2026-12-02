@@ -12,12 +12,13 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 from typing import Dict, List, Union
-from config import MONGO_DB_URI
-from motor.motor_asyncio import AsyncIOMotorClient as MongoCli
 
-mongo = MongoCli(MONGO_DB_URI).Rankings
+# Use the resilient database wrapper instead of creating a raw Motor client.
+# A missing/empty MONGO_DB_URI used to raise pymongo ConfigurationError during
+# ``import SHUKLAMUSIC`` which killed the bot before any log line was written.
+from SHUKLAMUSIC.core.mongo import mongodb
 
-impdb = mongo.imposter
+impdb = mongodb.Rankings.imposter
  
 async def usr_data(user_id: int) -> bool:
     user = await impdb.find_one({"user_id": user_id})

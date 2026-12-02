@@ -20,8 +20,28 @@ from pyrogram import filters
 # Load environment variables
 load_dotenv()
 
+
+def _int_env(name, default=0):
+    """Read an integer env var without ever crashing the import.
+
+    Hosts (Replit, Heroku, Docker) frequently expose secrets as empty strings.
+    ``int("")`` raises ValueError during ``import config`` which kills the bot
+    before logging is configured - the process then dies with no useful log.
+    """
+    raw = getenv(name)
+    if raw is None:
+        return int(default)
+    raw = str(raw).strip()
+    if not raw:
+        return int(default)
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return int(default)
+
+
 # Required credentials
-API_ID = int(getenv("API_ID") or getenv("TELEGRAM_API_ID") or "0")
+API_ID = _int_env("API_ID") or _int_env("TELEGRAM_API_ID")
 API_HASH = getenv("API_HASH") or getenv("TELEGRAM_API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 
@@ -46,9 +66,9 @@ SHRUTI_API_KEY = getenv("SHRUTI_API_KEY", "")
 MONGO_DB_URI = getenv("MONGO_DB_URI", None)
 
 # Limits and IDs
-DURATION_LIMIT_MIN = int(getenv("DURATION_LIMIT", 17000))
-LOGGER_ID = int(getenv("LOGGER_ID", "-1005738156199"))
-OWNER_ID = int(getenv("OWNER_ID", 8867347344))
+DURATION_LIMIT_MIN = _int_env("DURATION_LIMIT", 17000)
+LOGGER_ID = _int_env("LOGGER_ID", "-1005738156199")
+OWNER_ID = _int_env("OWNER_ID", 8867347344)
 
 # Heroku
 HEROKU_APP_NAME = getenv("HEROKU_APP_NAME")
@@ -74,33 +94,33 @@ SUPPORT_CHAT = getenv(
 
 # Assistant settings
 AUTO_LEAVING_ASSISTANT = getenv("AUTO_LEAVING_ASSISTANT", "False")
-AUTO_LEAVE_ASSISTANT_TIME = int(getenv("ASSISTANT_LEAVE_TIME", "9000"))
+AUTO_LEAVE_ASSISTANT_TIME = _int_env("ASSISTANT_LEAVE_TIME", 9000)
 
 # Voice-chat idle behaviour
 #   VC_IDLE_LEAVE_SECONDS : how long the assistant stays in the VC after the
 #                           queue becomes empty. 0 = leave immediately.
 #   AUTO_LEAVE_ON_QUEUE_EMPTY : set to True to restore the old "leave as soon
 #                               as the last song ends" behaviour.
-VC_IDLE_LEAVE_SECONDS = int(getenv("VC_IDLE_LEAVE_SECONDS", "300"))
+VC_IDLE_LEAVE_SECONDS = _int_env("VC_IDLE_LEAVE_SECONDS", 300)
 AUTO_LEAVE_ON_QUEUE_EMPTY = getenv("AUTO_LEAVE_ON_QUEUE_EMPTY", "False")
 
 
 # Server limits and configurations - These can be set based on your server configurations
-SERVER_PLAYLIST_LIMIT = int(getenv("SERVER_PLAYLIST_LIMIT", "3000"))
-PLAYLIST_FETCH_LIMIT = int(getenv("PLAYLIST_FETCH_LIMIT", "2500"))
-SONG_DOWNLOAD_DURATION = int(getenv("SONG_DOWNLOAD_DURATION", "9999999"))
-SONG_DOWNLOAD_DURATION_LIMIT = int(getenv("SONG_DOWNLOAD_DURATION_LIMIT", "9999999"))
+SERVER_PLAYLIST_LIMIT = _int_env("SERVER_PLAYLIST_LIMIT", 3000)
+PLAYLIST_FETCH_LIMIT = _int_env("PLAYLIST_FETCH_LIMIT", 2500)
+SONG_DOWNLOAD_DURATION = _int_env("SONG_DOWNLOAD_DURATION", 9999999)
+SONG_DOWNLOAD_DURATION_LIMIT = _int_env("SONG_DOWNLOAD_DURATION_LIMIT", 9999999)
 
 # Spotify
 SPOTIFY_CLIENT_ID = getenv("SPOTIFY_CLIENT_ID", "1c21247d714244ddbb09925dac565aed")
 SPOTIFY_CLIENT_SECRET = getenv("SPOTIFY_CLIENT_SECRET", "709e1a2969664491b58200860623ef19")
 
 # Playlist limit
-PLAYLIST_FETCH_LIMIT = int(getenv("PLAYLIST_FETCH_LIMIT", 25))
+PLAYLIST_FETCH_LIMIT = _int_env("PLAYLIST_FETCH_LIMIT", 25)
 
 # Telegram file limits
-TG_AUDIO_FILESIZE_LIMIT = int(getenv("TG_AUDIO_FILESIZE_LIMIT", "5242880000"))
-TG_VIDEO_FILESIZE_LIMIT = int(getenv("TG_VIDEO_FILESIZE_LIMIT", "5242880000"))
+TG_AUDIO_FILESIZE_LIMIT = _int_env("TG_AUDIO_FILESIZE_LIMIT", 5242880000)
+TG_VIDEO_FILESIZE_LIMIT = _int_env("TG_VIDEO_FILESIZE_LIMIT", 5242880000)
 
 # Session strings
 def _clean_session(value: str | None) -> str | None:
@@ -128,7 +148,7 @@ confirmer = {}
 DEBUG_IGNORE_LOG = getenv("DEBUG_IGNORE_LOG", "False").lower() == "true"
 
 # Additional group/channel IDs
-LOG_GROUP_ID = int(getenv("LOG_GROUP_ID", getenv("LOGGER_ID", "0")))
+LOG_GROUP_ID = _int_env("LOG_GROUP_ID", LOGGER_ID)
 SUPPORT_GROUP = getenv("SUPPORT_GROUP", SUPPORT_CHAT)
 
 # Image URLs

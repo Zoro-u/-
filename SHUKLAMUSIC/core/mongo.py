@@ -295,7 +295,12 @@ LOGGER(__name__).info("Connecting to your Mongo Database...")
 try:
     _mongo_async_ = AsyncIOMotorClient(MONGO_DB_URI, serverSelectionTimeoutMS=2500) if MONGO_DB_URI else None
     mongodb = ResilientDatabase(_mongo_async_.Anon if _mongo_async_ is not None else None)
-    LOGGER(__name__).info("Connected to your Mongo Database.")
+    if _mongo_async_ is None:
+        LOGGER(__name__).info(
+            "MONGO_DB_URI is not set; using the in-memory fallback database."
+        )
+    else:
+        LOGGER(__name__).info("Connected to your Mongo Database.")
 except Exception:
     LOGGER(__name__).warning("Failed to initialize Mongo client; using in-memory fallback.")
     mongodb = ResilientDatabase(None)
