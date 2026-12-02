@@ -86,6 +86,23 @@ async def init():
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
     await register_bot_commands()
     await userbot.start()
+    if not getattr(app, "startup_log_sent", False):
+        startup_text = (
+            f"<u><b>» {app.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"
+            f"ɪᴅ : <code>{app.id}</code>\n"
+            f"ɴᴀᴍᴇ : {app.name}\n"
+            f"ᴜsᴇʀɴᴀᴍᴇ : @{app.username}"
+        )
+        try:
+            await app.send_message(config.LOGGER_ID, startup_text)
+            app.startup_log_sent = True
+        except Exception:
+            try:
+                if config.STRING1:
+                    await userbot.one.send_message(config.LOGGER_ID, startup_text)
+                    app.startup_log_sent = True
+            except Exception as ex:
+                LOGGER("SHUKLAMUSIC").warning(f"Startup LOGGER_ID fallback also skipped: {ex}")
     await SHUKLA.start()
     try:
         await SHUKLA.stream_call("https://te.legra.ph/file/29f784eb49d230ab62e9e.mp4")

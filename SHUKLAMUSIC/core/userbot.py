@@ -73,10 +73,16 @@ class Userbot(Client):
                 pass
             assistants.append(1)
             try:
-                await self.one.send_message(config.LOGGER_ID, "Assistant Started")
-            except:
+                # Warm up dialog cache so numeric LOGGER_ID peer is resolved
+                async for _ in self.one.get_dialogs(limit=50):
+                    pass
+            except Exception:
+                pass
+            try:
+                await self.one.send_message(config.LOGGER_ID, "✅ <b>Assistant Started &amp; Connected!</b>")
+            except Exception as ex:
                 LOGGER(__name__).warning(
-                    "Assistant Account 1 could not send the startup message to LOGGER_ID; "
+                    f"Assistant Account 1 could not send the startup message to LOGGER_ID ({ex}); "
                     "continuing without the logger notification."
                 )
             self.one.id = self.one.me.id

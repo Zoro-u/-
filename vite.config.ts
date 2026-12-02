@@ -1,9 +1,323 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import fs from "fs";
+import { spawn, type ChildProcess } from "child_process";
+
+interface BotSupervisorState {
+  status: "starting" | "running" | "invalid_token" | "installing_deps" | "stopped" | "error";
+  pid: number | null;
+  botInfo: { id?: number; username?: string; first_name?: string } | null;
+  tokenError: string | null;
+  maskedToken: string;
+  loggerId: string;
+  ownerUsername: string;
+  logs: string[];
+  lastStartedAt: string | null;
+}
+
+const state: BotSupervisorState = {
+  status: "stopped",
+  pid: null,
+  botInfo: null,
+  tokenError: null,
+  maskedToken: "",
+  loggerId: "-1005738156199",
+  ownerUsername: "@Dark_ParadiseX",
+  logs: [],
+  lastStartedAt: null,
+};
+
+let botProcess: ChildProcess | null = null;
+let supervisorBooted = false;
+
+function pushLog(line: string) {
+  const clean = line.trim();
+  if (!clean) return;
+  const ts = new Date().toISOString().slice(11, 19);
+  state.logs.push(`[${ts}] ${clean}`);
+  if (state.logs.length > 90) {
+    state.logs.splice(0, state.logs.length - 90);
+  }
+}
+
+function readEnvMap(): Record<string, string> {
+  const envPath = path.resolve(__dirname, ".env");
+  const result: Record<string, string> = {};
+  if (fs.existsSync(envPath)) {
+    const content = fs.readFileSync(envPath, "utf-8");
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eqIdx = line.indexOf("=");
+      if (eqIdx > 0) {
+        const key = line.slice(0, eqIdx).trim();
+        const val = line.slice(eqIdx + 1).trim();
+        result[key] = val;
+      }
+    }
+  }
+  return result;
+}
+
+function writeEnvKey(key: string, value: string) {
+  const envPath = path.resolve(__dirname, ".env");
+  let lines: string[] = [];
+  if (fs.existsSync(envPath)) {
+    lines = fs.readFileSync(envPath, "utf-8").split(/\r?\n/);
+  }
+  let found = false;
+  lines = lines.map((line) => {
+    if (line.trim().startsWith(`${key}=`)) {
+      found = true;
+      return `${key}=${value}`;
+    }
+    return line;
+  });
+  if (!found) {
+    lines.push(`${key}=${value}`);
+  }
+  fs.writeFileSync(envPath, lines.filter((l, i, arr) => i < arr.length - 1 || l !== "").join("\n") + "\n", "utf-8");
+}
+
+function maskToken(token: string): string {
+  if (!token || token.length < 14) return "Not Set";
+  return `${token.slice(0, 10)}...${token.slice(-5)}`;
+}
+
+async function verifyTelegramToken(token: string): Promise<{ ok: boolean; result?: any; description?: string }> {
+  if (!token || !token.includes(":")) {
+    return { ok: false, description: "BOT_TOKEN format invalid (expected <id>:<hash>)" };
+  }
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const data = (await resp.json()) as any;
+    return data;
+  } catch (err: any) {
+    return { ok: false, description: err?.message || "Network error contacting api.telegram.org" };
+  }
+}
+
+function findPythonExecutable(): string {
+  const candidates = [
+    path.resolve(__dirname, ".venv/bin/python3"),
+    "/tmp/venv/bin/python3",
+    "python3",
+  ];
+  for (const c of candidates) {
+    if (c === "python3" || fs.existsSync(c)) return c;
+  }
+  return "python3";
+}
+
+async function ensurePythonEnv(): Promise<string> {
+  const venvPy = path.resolve(__dirname, ".venv/bin/python3");
+  if (fs.existsSync(venvPy)) {
+    return venvPy;
+  }
+  const tmpPy = "/tmp/venv/bin/python3";
+  if (fs.existsSync(tmpPy)) {
+    return tmpPy;
+  }
+  state.status = "installing_deps";
+  pushLog("Setting up Python virtual environment (.venv) and dependencies...");
+  await new Promise<void>((resolve) => {
+    const proc = spawn(
+      "bash",
+      [
+        "-c",
+        "python3 -m venv .venv && .venv/bin/pip install --quiet --upgrade pip && .venv/bin/pip install --quiet -r requirements.txt",
+      ],
+      { cwd: __dirname }
+    );
+    proc.stdout?.on("data", (d) => pushLog(d.toString()));
+    proc.stderr?.on("data", (d) => pushLog(d.toString()));
+    proc.on("close", () => resolve());
+  });
+  return fs.existsSync(venvPy) ? venvPy : findPythonExecutable();
+}
+
+async function startOrRestartBot() {
+  if (botProcess) {
+    try {
+      pushLog(`Stopping previous bot process (PID ${botProcess.pid})...`);
+      botProcess.kill("SIGTERM");
+    } catch {}
+    botProcess = null;
+    state.pid = null;
+  }
+
+  const envMap = readEnvMap();
+  const token = (envMap.BOT_TOKEN || process.env.BOT_TOKEN || "").trim();
+  state.maskedToken = maskToken(token);
+  state.loggerId = envMap.LOGGER_ID || process.env.LOGGER_ID || "-1005738156199";
+  state.ownerUsername = "@" + (envMap.OWNER_USERNAME || "Dark_ParadiseX").replace(/^@/, "");
+
+  state.status = "starting";
+  pushLog(`Validating BOT_TOKEN (${state.maskedToken}) with Telegram API...`);
+  const check = await verifyTelegramToken(token);
+  if (!check.ok) {
+    state.status = "invalid_token";
+    state.botInfo = null;
+    state.tokenError = check.description || "401 Unauthorized: BOT_TOKEN was revoked or regenerated in @BotFather";
+    pushLog(`❌ Telegram getMe failed: ${state.tokenError}`);
+    pushLog(`Paste your new BOT_TOKEN from @BotFather in the Bot Console drawer to start immediately.`);
+    return;
+  }
+
+  state.botInfo = check.result;
+  state.tokenError = null;
+  pushLog(`✅ Token verified for @${check.result.username} (${check.result.first_name}, ID: ${check.result.id})`);
+
+  const pyExec = await ensurePythonEnv();
+  pushLog(`Spawning bot with ${pyExec} -m SHUKLAMUSIC ...`);
+
+  const childEnv = {
+    ...process.env,
+    ...envMap,
+    PYTHONUNBUFFERED: "1",
+  };
+
+  const child = spawn(pyExec, ["-m", "SHUKLAMUSIC"], {
+    cwd: __dirname,
+    env: childEnv,
+  });
+
+  botProcess = child;
+  state.pid = child.pid || null;
+  state.status = "running";
+  state.lastStartedAt = new Date().toISOString();
+
+  child.stdout?.on("data", (chunk) => {
+    for (const line of chunk.toString().split(/\r?\n/)) {
+      pushLog(line);
+    }
+  });
+
+  child.stderr?.on("data", (chunk) => {
+    for (const line of chunk.toString().split(/\r?\n/)) {
+      pushLog(line);
+    }
+  });
+
+  child.on("close", (code) => {
+    if (botProcess === child) {
+      botProcess = null;
+      state.pid = null;
+      if (state.status !== "invalid_token") {
+        state.status = code === 0 ? "stopped" : "error";
+      }
+      pushLog(`Bot process exited with code ${code}`);
+    }
+  });
+}
+
+function botSupervisorPlugin(): Plugin {
+  return {
+    name: "rosumi-bot-supervisor",
+    configureServer(server) {
+      if (!supervisorBooted) {
+        supervisorBooted = true;
+        setTimeout(() => {
+          startOrRestartBot().catch((err) => {
+            pushLog(`Supervisor boot error: ${err?.message || err}`);
+          });
+        }, 800);
+      }
+
+      server.middlewares.use(async (req, res, next) => {
+        if (!req.url?.startsWith("/api/bot")) {
+          return next();
+        }
+
+        res.setHeader("Content-Type", "application/json");
+
+        if (req.method === "GET" && req.url.startsWith("/api/bot/status")) {
+          res.end(JSON.stringify(state));
+          return;
+        }
+
+        if (req.method === "POST" && req.url.startsWith("/api/bot/restart")) {
+          startOrRestartBot();
+          res.end(JSON.stringify({ ok: true, message: "Restarting bot supervisor...", state }));
+          return;
+        }
+
+        if (req.method === "POST" && req.url.startsWith("/api/bot/token")) {
+          let body = "";
+          req.on("data", (chunk) => (body += chunk));
+          req.on("end", async () => {
+            try {
+              const parsed = JSON.parse(body || "{}");
+              const newToken = String(parsed.token || "").trim();
+              const verify = await verifyTelegramToken(newToken);
+              if (!verify.ok) {
+                res.statusCode = 400;
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: verify.description || "Invalid BOT_TOKEN rejected by Telegram API",
+                  })
+                );
+                return;
+              }
+              writeEnvKey("BOT_TOKEN", newToken);
+              process.env.BOT_TOKEN = newToken;
+              pushLog(`Updated BOT_TOKEN for @${verify.result?.username}. Restarting bot...`);
+              startOrRestartBot();
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  botInfo: verify.result,
+                  message: `Verified @${verify.result?.username}! Starting bot & sending startup message to LOGGER_ID...`,
+                })
+              );
+            } catch (e: any) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, error: e?.message || "Invalid request payload" }));
+            }
+          });
+          return;
+        }
+
+        if (req.method === "POST" && req.url.startsWith("/api/bot/test-logger")) {
+          const envMap = readEnvMap();
+          const token = (envMap.BOT_TOKEN || process.env.BOT_TOKEN || "").trim();
+          const loggerId = (envMap.LOGGER_ID || process.env.LOGGER_ID || "-1005738156199").trim();
+          try {
+            const tgResp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: loggerId,
+                parse_mode: "HTML",
+                text: `✅ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ʟᴏɢɢᴇʀ ᴄᴏɴɴᴇᴄᴛɪᴏɴ ᴠᴇʀɪғɪᴇᴅ!</b>\n\n<b>Logger ID:</b> <code>${loggerId}</code>\n<b>Status:</b> Online &amp; Active`,
+              }),
+            });
+            const tgData = (await tgResp.json()) as any;
+            if (!tgData.ok) {
+              pushLog(`Logger test warning: ${tgData.description}`);
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, error: tgData.description }));
+              return;
+            }
+            pushLog(`✅ Sent test notification to LOGGER_ID (${loggerId})`);
+            res.end(JSON.stringify({ ok: true, message: `Test message delivered to LOGGER_ID (${loggerId})!` }));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ ok: false, error: err?.message || "Failed to send test logger message" }));
+          }
+          return;
+        }
+
+        next();
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), botSupervisorPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

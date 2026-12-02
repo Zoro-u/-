@@ -74,22 +74,25 @@ class SHUKLA(Client):
         self.name = f"{me.first_name} {me.last_name or ''}".strip()
         self.username = me.username or "None"
         self.mention = me.mention
+        self.startup_log_sent = False
+
+        startup_text = (
+            f"<u><b>» {self.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"
+            f"ɪᴅ : <code>{self.id}</code>\n"
+            f"ɴᴀᴍᴇ : {self.name}\n"
+            f"ᴜsᴇʀɴᴀᴍᴇ : @{self.username}"
+        )
 
         try:
             await self.send_message(
                 chat_id=config.LOGGER_ID,
-                text=(
-                    f"<u><b>» {self.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"
-                    f"ɪᴅ : <code>{self.id}</code>\n"
-                    f"ɴᴀᴍᴇ : {self.name}\n"
-                    f"ᴜsᴇʀɴᴀᴍᴇ : @{self.username}"
-                ),
+                text=startup_text,
             )
+            self.startup_log_sent = True
 
         except (errors.ChannelInvalid, errors.PeerIdInvalid):
             LOGGER(__name__).warning(
-                "Bot cannot access LOGGER_ID; startup notifications are disabled. "
-                "Add the bot to the log group/channel to enable them."
+                "Bot peer cache does not have LOGGER_ID yet; will retry via Assistant after userbot starts."
             )
 
         except Exception as ex:
