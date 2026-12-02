@@ -99,11 +99,52 @@ class SHUKLA(Client):
             f"Music Bot Started Successfully as {self.name}"
         )
 
+    @staticmethod
+    def _startup_marker_path():
+        import os
+
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        cache_dir = os.path.join(root, ".cache")
+        os.makedirs(cache_dir, exist_ok=True)
+        return os.path.join(cache_dir, "last_start.json")
+
+    def _local_startup_cooldown(self, cooldown_seconds):
+        """File based cooldown so restart loops cannot spam the log channel.
+
+        Mongo is optional in this project. When it is missing/unreachable the
+        in-memory fallback forgets everything on restart, which is why a
+        crash-looping deployment posted "BOT STARTED" every couple of minutes.
+        """
+        import json
+        import time
+
+        path = self._startup_marker_path()
+        now = time.time()
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                last = float(json.load(handle).get("sent_at", 0))
+        except Exception:
+            last = 0.0
+        if now - last < cooldown_seconds:
+            return False
+        try:
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"sent_at": now}, handle)
+        except Exception:
+            pass
+        return True
+
     async def notify_started_once(self, cooldown_seconds=600):
         """Notify the logger only after initialization, at most once per cooldown."""
         from datetime import datetime, timedelta, timezone
 
         from .mongo import mongodb
+
+        if not self._local_startup_cooldown(cooldown_seconds):
+            LOGGER(__name__).info(
+                "Startup notification suppressed by the local cooldown file."
+            )
+            return
 
         now = datetime.now(timezone.utc)
         claimed = await mongodb.bot_startup_notifications.claim_cooldown(
@@ -112,13 +153,9 @@ class SHUKLA(Client):
             timestamp=now,
             cutoff=now - timedelta(seconds=cooldown_seconds),
         )
-        if claimed is None:
-            LOGGER(__name__).warning(
-                "Startup notification skipped because MongoDB is unavailable; "
-                "the bot will continue running without risking duplicate alerts."
-            )
-            return
-        if not claimed:
+        # claimed is None → MongoDB unavailable; the local marker already
+        # guarantees we do not spam, so continue and send the notification.
+        if claimed is False:
             LOGGER(__name__).info(
                 "Startup notification suppressed by the cross-restart cooldown."
             )

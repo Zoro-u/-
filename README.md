@@ -122,6 +122,8 @@ Every music card shows these inline buttons:
 | `UPSTREAM_REPO` | ⚙️ | This repo | GitHub repo URL for updates |
 | `UPSTREAM_BRANCH` | ⚙️ | `main` | Branch to pull updates from |
 | `DURATION_LIMIT` | ⚙️ | `17000` | Max song duration (minutes) |
+| `VC_IDLE_LEAVE_SECONDS` | ⚙️ | `300` | How long the assistant stays in the VC after the queue ends (0 = leave at once) |
+| `AUTO_LEAVE_ON_QUEUE_EMPTY` | ⚙️ | `False` | `True` restores the old "leave as soon as the last song ends" behaviour |
 | `SUPPORT_CHANNEL` | ⚙️ | Nobita channel | Support channel URL |
 | `SUPPORT_CHAT` | ⚙️ | Nobita group | Support group URL |
 

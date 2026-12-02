@@ -13,6 +13,7 @@
 # -----------------------------------------------
 import asyncio
 import os
+import time
 from datetime import datetime, timedelta
 from typing import Union
 from ntgcalls import ConnectionNotFound, TelegramServerError
@@ -55,6 +56,8 @@ from SHUKLAMUSIC.utils.database import (
 from SHUKLAMUSIC.utils.exceptions import AssistantErr
 from SHUKLAMUSIC.utils.formatters import check_duration, seconds_to_min, speed_converter
 from SHUKLAMUSIC.utils.inline.play import stream_markup, stream_markup_timer
+from SHUKLAMUSIC.utils.media import has_video_stream
+from SHUKLAMUSIC.utils.stream.presence import chat_in_calls
 from SHUKLAMUSIC.utils.stream.autoclear import auto_clean
 from SHUKLAMUSIC.utils.thumbnails import get_thumb as gen_thumb
 from SHUKLAMUSIC.utils.stream.history import push_history
@@ -62,6 +65,22 @@ from strings import get_string
 
 autoend = {}
 counter = {}
+
+# ── Playback lifecycle bookkeeping ──────────────────────────────────────────
+#   idle_leave_tasks : per-chat timer that leaves the VC after the queue has
+#                      been empty for VC_IDLE_LEAVE_SECONDS (instead of leaving
+#                      the instant the last song finishes).
+#   stream_end_guard : last time a StreamEnded(AUDIO) event was honoured, used
+#                      to drop duplicate events that used to skip tracks or
+#                      kick the assistant out of the voice chat.
+#   change_locks     : serialises change_stream() so two stream-end events can
+#                      never advance the queue at the same time.
+idle_leave_tasks: dict[int, asyncio.Task] = {}
+stream_end_guard: dict[int, float] = {}
+change_locks: dict[int, asyncio.Lock] = {}
+
+STREAM_END_DEBOUNCE_SECONDS = 1.5
+VIDEO_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".ts", ".flv", ".avi")
 
 async def _clear_(chat_id: int):
     db[chat_id] = []
@@ -108,8 +127,9 @@ class Call(PyTgCalls):
         # Forcing REQUIRED on an audio-only file makes ntgcalls raise
         # NoVideoSourceFound, so we degrade gracefully instead.
         _src = str(source or "").lower().split("?")[0]
-        _video_exts = (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".ts", ".flv", ".avi")
-        _is_video_src = _src.startswith(("http://", "https://")) or _src.endswith(_video_exts)
+        _is_video_src = _src.startswith(("http://", "https://")) or _src.endswith(
+            VIDEO_EXTENSIONS
+        )
         if video and _is_video_src:
             video_flags = types.MediaStream.Flags.REQUIRED
         elif video:
@@ -132,7 +152,11 @@ class Call(PyTgCalls):
         return types.MediaStream(
             media_path=source,
             audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.FHD_1080p,
+            # 720p keeps the video pipeline light enough to stay stable on the
+            # small VPS/repl instances this bot usually runs on. Upscaling every
+            # track to 1080p used to stall the video track (audio kept playing
+            # while Telegram showed no video at all).
+            video_parameters=types.VideoQuality.HD_720p,
             audio_flags=types.MediaStream.Flags.REQUIRED,
             video_flags=video_flags,
             ffmpeg_parameters=ffmpeg,
@@ -159,6 +183,87 @@ class Call(PyTgCalls):
         except Exception:
             raise
 
+    # ── lifecycle helpers ───────────────────────────────────────────────────
+    def _lock_for(self, chat_id: int) -> asyncio.Lock:
+        lock = change_locks.get(chat_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            change_locks[chat_id] = lock
+        return lock
+
+    def _cancel_idle_leave(self, chat_id: int) -> None:
+        task = idle_leave_tasks.pop(chat_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+
+    async def _idle_leave(self, client, chat_id: int, delay: int) -> None:
+        """Leave the VC only after it stayed idle for ``delay`` seconds."""
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            return
+        idle_leave_tasks.pop(chat_id, None)
+        # Something started playing again while we were waiting.
+        if db.get(chat_id):
+            return
+        try:
+            if await is_active_chat(chat_id):
+                return
+        except Exception:
+            pass
+        try:
+            await client.leave_call(chat_id, close=False)
+            LOGGER(__name__).info(
+                f"[idle] assistant left VC {chat_id} after {delay}s of silence"
+            )
+        except Exception as exc:
+            LOGGER(__name__).warning(
+                f"[idle] could not leave VC {chat_id}: {type(exc).__name__}: {exc}"
+            )
+
+    def _schedule_idle_leave(self, client, chat_id: int) -> bool:
+        """Keep the assistant in the VC for a while instead of leaving at once.
+
+        Returns True when a timer was scheduled (caller should *not* leave now).
+        """
+        from SHUKLAMUSIC.utils.stream.lifecycle import resolve_idle_delay
+
+        delay = resolve_idle_delay(
+            getattr(config, "VC_IDLE_LEAVE_SECONDS", 0),
+            bool(getattr(config, "AUTO_LEAVE_ON_QUEUE_EMPTY", False)),
+        )
+        if delay <= 0:
+            return False
+        self._cancel_idle_leave(chat_id)
+        idle_leave_tasks[chat_id] = asyncio.create_task(
+            self._idle_leave(client, chat_id, delay)
+        )
+        LOGGER(__name__).info(
+            f"[idle] queue empty in {chat_id}; assistant stays in VC for {delay}s"
+        )
+        return True
+
+    async def is_connected(self, chat_id: int) -> bool:
+        """True only when the assistant really has an active call for ``chat_id``.
+
+        The database ``is_active_chat`` flag survives crashes and restarts, so
+        trusting it blindly made /play and /vplay queue tracks into a call the
+        assistant had already left (nothing played, no video appeared).
+        """
+        try:
+            assistant = await group_assistant(self, chat_id)
+        except Exception:
+            return True  # cannot resolve an assistant: do not destroy state
+        try:
+            calls = await assistant.calls
+        except Exception as exc:
+            LOGGER(__name__).warning(
+                f"[presence] could not read calls for {chat_id}: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            return True  # unknown state: keep current behaviour
+        return chat_in_calls(calls, chat_id)
+
     async def pause_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
         await assistant.pause(chat_id)
@@ -168,6 +273,7 @@ class Call(PyTgCalls):
         await assistant.resume(chat_id)
 
     async def stop_stream(self, chat_id: int):
+        self._cancel_idle_leave(chat_id)
         assistant = await group_assistant(self, chat_id)
         try:
             await _clear_(chat_id)
@@ -182,6 +288,7 @@ class Call(PyTgCalls):
             pass
 
     async def stop_stream_force(self, chat_id: int):
+        self._cancel_idle_leave(chat_id)
         for string, client in [
             (config.STRING1, self.one),
             (config.STRING2, self.two),
@@ -274,6 +381,7 @@ class Call(PyTgCalls):
         return True
 
     async def force_stop_stream(self, chat_id: int):
+        self._cancel_idle_leave(chat_id)
         assistant = await group_assistant(self, chat_id)
         try:
             check = db.get(chat_id)
@@ -327,14 +435,39 @@ class Call(PyTgCalls):
         video: Union[bool, str] = None,
         image: Union[bool, str] = None,
     ):
+        self._cancel_idle_leave(chat_id)
         assistant = await group_assistant(self, chat_id)
         language = await get_lang(chat_id)
         _ = get_string(language)
-        stream = self._build_stream(link, video=bool(video))
+
+        # ── Video sanity check ──────────────────────────────────────────────
+        # A file can be named .mp4 and still contain audio only (broken
+        # downloader payloads). Playing it with video_flags=REQUIRED makes
+        # ntgcalls raise NoVideoSourceFound and the whole /vplay fails, so we
+        # verify the track before handing it to the assistant.
+        video_requested = bool(video)
+        if video_requested and os.path.isfile(str(link)):
+            try:
+                if not await has_video_stream(str(link)):
+                    LOGGER(__name__).warning(
+                        f"[join_call] video requested for {chat_id} but "
+                        f"{link!r} has no video track — streaming audio only"
+                    )
+                    video_requested = False
+            except Exception as exc:
+                LOGGER(__name__).warning(
+                    f"[join_call] video probe failed for {link!r}: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+
+        stream = self._build_stream(link, video=video_requested)
 
         # ── Auto-retry for transient Telegram/connection errors (up to 3 tries) ──
         last_exc = None
-        for attempt in range(1, 4):
+        attempt = 0
+        video_fallback_used = False
+        while attempt < 3:
+            attempt += 1
             try:
                 await self._play_on_assistant(assistant, chat_id, stream)
                 last_exc = None
@@ -342,6 +475,21 @@ class Call(PyTgCalls):
             except exceptions.NoActiveGroupCall:
                 raise AssistantErr(_["call_8"])
             except exceptions.NoAudioSourceFound:
+                raise AssistantErr(_["call_11"])
+            except exceptions.NoVideoSourceFound:
+                # The container carried no usable video track after all.
+                # Retry the very same track as audio instead of failing.
+                if video_requested and not video_fallback_used:
+                    video_fallback_used = True
+                    video_requested = False
+                    stream = self._build_stream(link, video=False)
+                    attempt -= 1  # the fallback does not consume an attempt
+                    LOGGER(__name__).warning(
+                        f"[join_call] no video track usable for {chat_id}; "
+                        "falling back to audio-only playback"
+                    )
+                    await asyncio.sleep(0.5)
+                    continue
                 raise AssistantErr(_["call_11"])
             except (ConnectionNotFound, TelegramServerError) as e:
                 last_exc = e
@@ -352,7 +500,7 @@ class Call(PyTgCalls):
                 if attempt < 3:
                     await asyncio.sleep(attempt * 2)   # 2s, 4s backoff
                     # rebuild stream for next attempt
-                    stream = self._build_stream(link, video=bool(video))
+                    stream = self._build_stream(link, video=video_requested)
             except Exception as e:
                 last_exc = e
                 LOGGER(__name__).warning(
@@ -361,7 +509,7 @@ class Call(PyTgCalls):
                 )
                 if attempt < 3:
                     await asyncio.sleep(attempt * 2)
-                    stream = self._build_stream(link, video=bool(video))
+                    stream = self._build_stream(link, video=video_requested)
 
         if last_exc is not None:
             if isinstance(last_exc, (ConnectionNotFound, TelegramServerError)):
@@ -369,8 +517,10 @@ class Call(PyTgCalls):
             raise AssistantErr(_["call_12"])
         await add_active_chat(chat_id)
         await music_on(chat_id)
-        if video:
+        if video_requested:
             await add_active_video_chat(chat_id)
+        else:
+            await remove_active_video_chat(chat_id)
         # Start VC participant notifications
         try:
             from SHUKLAMUSIC.plugins.tools.vclogger import start_vc_monitoring
@@ -379,11 +529,30 @@ class Call(PyTgCalls):
             pass
         if await is_autoend():
             counter[chat_id] = {}
-            users = len(await assistant.get_participants(chat_id))
+            try:
+                users = len(await assistant.get_participants(chat_id))
+            except Exception as exc:
+                LOGGER(__name__).warning(
+                    f"[join_call] participant check failed for {chat_id}: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+                users = 0
             if users == 1:
                 autoend[chat_id] = datetime.now() + timedelta(minutes=1)
 
     async def change_stream(self, client: PyTgCalls, chat_id: int):
+        """Advance the queue exactly once per finished stream.
+
+        PyTgCalls can deliver more than one ``StreamEnded`` event for the same
+        track (and the video track may report its own end). Serialising the
+        handler stops the queue from being advanced twice, which used to make
+        the assistant skip a song and then leave the voice chat.
+        """
+        async with self._lock_for(chat_id):
+            return await self._change_stream(client, chat_id)
+
+    async def _change_stream(self, client: PyTgCalls, chat_id: int):
+        self._cancel_idle_leave(chat_id)
         check = db.get(chat_id)
         popped = None
         loop = await get_loop(chat_id)
@@ -486,6 +655,10 @@ class Call(PyTgCalls):
                         LOGGER(__name__).warning(f"[autoplay] failed for chat {chat_id}: {_ap_err}")
                         # autoplay failed → fall through and leave normally
                 await _clear_(chat_id)
+                # Stay in the voice chat for a while instead of leaving the
+                # moment the last song ends; /play then continues instantly.
+                if self._schedule_idle_leave(client, chat_id):
+                    return
                 return await client.leave_call(chat_id, close=False)
         except Exception:
             try:
@@ -494,6 +667,8 @@ class Call(PyTgCalls):
             except Exception:
                 return
         queued = check[0]["file"]
+        # A real track is about to start: cancel any pending idle leave.
+        self._cancel_idle_leave(chat_id)
         language = await get_lang(chat_id)
         _ = get_string(language)
         title = (check[0]["title"]).title()
@@ -509,6 +684,15 @@ class Call(PyTgCalls):
             db[chat_id][0]["speed_path"] = None
             db[chat_id][0]["speed"] = 1.0
         video = True if str(streamtype) == "video" else False
+        # Keep the "video chat" flag in sync with what is actually playing so
+        # /vplay keeps sending video when the queue advances.
+        try:
+            if video:
+                await add_active_video_chat(chat_id)
+            else:
+                await remove_active_video_chat(chat_id)
+        except Exception:
+            pass
         if "live_" in queued:
             n, link = await YouTube.video(videoid, True)
             if n == 0:
@@ -748,8 +932,19 @@ class Call(PyTgCalls):
                     # the queue item has even been written). Audio is the
                     # authoritative end event because every music stream
                     # requires an audio track.
-                    if update.stream_type == types.StreamEnded.Type.AUDIO:
-                        await self.change_stream(_client, update.chat_id)
+                    if update.stream_type != types.StreamEnded.Type.AUDIO:
+                        return
+                    # Debounce duplicated end events for the same chat.
+                    now = time.monotonic()
+                    last = stream_end_guard.get(update.chat_id, 0.0)
+                    if now - last < STREAM_END_DEBOUNCE_SECONDS:
+                        LOGGER(__name__).info(
+                            f"[stream] duplicate StreamEnded ignored for "
+                            f"{update.chat_id} ({now - last:.2f}s)"
+                        )
+                        return
+                    stream_end_guard[update.chat_id] = now
+                    await self.change_stream(_client, update.chat_id)
                 elif isinstance(update, types.ChatUpdate):
                     if update.status in [
                         types.ChatUpdate.Status.KICKED,

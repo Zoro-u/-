@@ -76,6 +76,14 @@ SUPPORT_CHAT = getenv(
 AUTO_LEAVING_ASSISTANT = getenv("AUTO_LEAVING_ASSISTANT", "False")
 AUTO_LEAVE_ASSISTANT_TIME = int(getenv("ASSISTANT_LEAVE_TIME", "9000"))
 
+# Voice-chat idle behaviour
+#   VC_IDLE_LEAVE_SECONDS : how long the assistant stays in the VC after the
+#                           queue becomes empty. 0 = leave immediately.
+#   AUTO_LEAVE_ON_QUEUE_EMPTY : set to True to restore the old "leave as soon
+#                               as the last song ends" behaviour.
+VC_IDLE_LEAVE_SECONDS = int(getenv("VC_IDLE_LEAVE_SECONDS", "300"))
+AUTO_LEAVE_ON_QUEUE_EMPTY = getenv("AUTO_LEAVE_ON_QUEUE_EMPTY", "False")
+
 
 # Server limits and configurations - These can be set based on your server configurations
 SERVER_PLAYLIST_LIMIT = int(getenv("SERVER_PLAYLIST_LIMIT", "3000"))
