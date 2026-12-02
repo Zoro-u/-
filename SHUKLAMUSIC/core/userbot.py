@@ -25,42 +25,49 @@ class Userbot(Client):
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING1),
+            in_memory=True,
         )
         self.two = Client(
             name="SHUKLAAss2",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING2),
+            in_memory=True,
         )
         self.three = Client(
             name="SHUKLAAss3",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING3),
+            in_memory=True,
         )
         self.four = Client(
             name="SHUKLAAss4",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING4),
+            in_memory=True,
         )
         self.five = Client(
             name="SHUKLAAss5",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING5),
+            in_memory=True,
         )
         self.six = Client(
             name="SHUKLAAss6",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING6),
+            in_memory=True,
         )
         self.seven = Client(
             name="SHUKLAAss7",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             session_string=str(config.STRING7),
+            in_memory=True,
         )
 
     async def start(self):

@@ -140,8 +140,10 @@ def PlayWrapper(command):
             if not userbot:
                 return await message.reply_text(
                     "⚠️ <b>ᴀssɪsᴛᴀɴᴛ sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ / ᴅᴜᴘʟɪᴄᴀᴛᴇᴅ!</b>\n\n"
-                    "Assistant account ka <code>STRING_SESSION</code> Telegram ne invalidate kar diya hai (`AUTH_KEY_DUPLICATED`).\n"
-                    "Owner ya Sudo user <code>/addsession &lt;new_pyrogram_string_session&gt;</code> command bhej kar turant naya assistant session add kar sakte hain!"
+                    "Telegram server ne purana <code>STRING_SESSION</code> invalidate kar diya hai (<code>406 AUTH_KEY_DUPLICATED</code> — jab same session 2 servers pe ek saath chalta hai).\n\n"
+                    "✅ <b>10 Second Fix (Bina Restart Kiye):</b>\n"
+                    "• Bot ko DM me <code>/gensession</code> bhejo (Phone + OTP se turant naya Assistant connect ho jayega), <b>YA</b>\n"
+                    "• <code>/addsession &lt;new_pyrogram_string_session&gt;</code> bhejo!"
                 )
             need_join = False
             try:

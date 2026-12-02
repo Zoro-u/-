@@ -62,20 +62,22 @@ async def get_assistant_number(chat_id: int) -> str:
 
 
 async def get_client(assistant: int):
-    if int(assistant) == 1:
+    slot = int(assistant)
+    if slot == 1:
         return userbot.one
-    elif int(assistant) == 2:
+    elif slot == 2:
         return userbot.two
-    elif int(assistant) == 3:
+    elif slot == 3:
         return userbot.three
-    elif int(assistant) == 4:
+    elif slot == 4:
         return userbot.four
-    elif int(assistant) == 5:
+    elif slot == 5:
         return userbot.five
-    elif int(assistant) == 6:
+    elif slot == 6:
         return userbot.six
-    elif int(assistant) == 7:
+    elif slot == 7:
         return userbot.seven
+    return getattr(userbot, f"dyn_{slot}", userbot.one)
 
 
 async def set_assistant_new(chat_id, number):
@@ -167,20 +169,22 @@ async def group_assistant(self, chat_id: int) -> int:
             assis = assistant
         else:
             assis = await set_calls_assistant(chat_id)
-    if int(assis) == 1:
+    slot = int(assis)
+    if slot == 1:
         return self.one
-    elif int(assis) == 2:
+    elif slot == 2:
         return self.two
-    elif int(assis) == 3:
+    elif slot == 3:
         return self.three
-    elif int(assis) == 4:
+    elif slot == 4:
         return self.four
-    elif int(assis) == 5:
+    elif slot == 5:
         return self.five
-    elif int(assis) == 6:
+    elif slot == 6:
         return self.six
-    elif int(assis) == 7:
+    elif slot == 7:
         return self.seven
+    return getattr(self, f"dyn_{slot}", self.one)
 
 
 async def is_skipmode(chat_id: int) -> bool:
