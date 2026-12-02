@@ -55,3 +55,25 @@ class SpawnTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CancelAllTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_all_stops_pending_loops(self):
+        from SHUKLAMUSIC.utils.tasks import cancel_all_async, spawn
+
+        started = []
+
+        async def loop():
+            started.append(1)
+            while True:
+                await asyncio.sleep(3600)
+
+        task = spawn(loop(), name="test-loop")
+        await asyncio.sleep(0.05)
+        self.assertEqual(started, [1])
+        self.assertFalse(task.done())
+
+        cancelled = await cancel_all_async(timeout=2.0)
+
+        self.assertGreaterEqual(cancelled, 1)
+        self.assertTrue(task.cancelled() or task.done())

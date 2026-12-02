@@ -15,6 +15,10 @@ from typing import Optional
 
 _PENDING = []
 _PENDING_SCHEDULERS = []
+# Strong references to every task we own. asyncio only keeps weak references,
+# so an unreferenced infinite loop could be garbage collected mid-await and
+# print "Task was destroyed but it is pending" on shutdown.
+_TASKS = set()
 
 
 def spawn(coro, name: Optional[str] = None):
@@ -39,10 +43,13 @@ def spawn(coro, name: Optional[str] = None):
             return None
 
     try:
-        return loop.create_task(coro, name=name)
+        task = loop.create_task(coro, name=name)
     except Exception:
         _PENDING.append((coro, name))
         return None
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+    return task
 
 
 def start_scheduler(scheduler):
@@ -69,3 +76,32 @@ def flush_pending():
     while _PENDING:
         coro, name = _PENDING.pop(0)
         spawn(coro, name=name)
+
+
+def cancel_all(timeout: float = 5.0):
+    """Cancel every background task we own so shutdown is clean.
+
+    Without this, long-running plugin loops (e.g. the auto-chatfight loop) are
+    still pending when the event loop closes and asyncio prints
+    ``Task was destroyed but it is pending``.
+    """
+    pending = [task for task in list(_TASKS) if not task.done()]
+    for task in pending:
+        try:
+            task.cancel()
+        except Exception:
+            pass
+    _TASKS.clear()
+    return pending
+
+
+async def cancel_all_async(timeout: float = 5.0):
+    """Cancel owned tasks and wait briefly for them to finish."""
+    pending = cancel_all()
+    if not pending:
+        return 0
+    try:
+        await asyncio.wait(pending, timeout=timeout)
+    except Exception:
+        pass
+    return len(pending)

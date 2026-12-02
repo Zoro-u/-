@@ -371,6 +371,22 @@ async def init():
 
     await idle()
 
+    # Cancel every background loop we own (auto-chatfight, heartbeat, seeker...)
+    # before closing clients, otherwise asyncio prints
+    # "Task was destroyed but it is pending" for each one.
+    try:
+        from SHUKLAMUSIC.utils.tasks import cancel_all_async
+
+        cancelled = await cancel_all_async(timeout=5.0)
+        if cancelled:
+            LOGGER("SHUKLAMUSIC").info(
+                f"Cancelled {cancelled} background task(s) for a clean shutdown."
+            )
+    except Exception as error:
+        LOGGER("SHUKLAMUSIC").warning(
+            f"Could not cancel background tasks: {type(error).__name__}: {error}"
+        )
+
     try:
         await app.stop()
     except Exception:
