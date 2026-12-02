@@ -80,16 +80,18 @@ async def init():
             pass
     except:
         pass
-    try:
-        await app.start()
-    except FloodWait as error:
-        wait_seconds = int(getattr(error, "value", 0))
-        wait_minutes = max(1, (wait_seconds + 59) // 60)
-        LOGGER("SHUKLAMUSIC").warning(
-            "Telegram temporarily rate-limited bot authentication "
-            f"(retry after about {wait_minutes} minutes); shutting down cleanly."
-        )
-        return
+    while True:
+        try:
+            await app.start()
+            break
+        except FloodWait as error:
+            wait_seconds = int(getattr(error, "value", 60)) + 5
+            wait_minutes = max(1, (wait_seconds + 59) // 60)
+            LOGGER("SHUKLAMUSIC").warning(
+                f"Telegram rate-limited bot login (FloodWait {wait_seconds}s / ~{wait_minutes}m). "
+                f"Waiting {wait_seconds}s and automatically starting as soon as cooldown expires..."
+            )
+            await asyncio.sleep(wait_seconds)
     for all_module in ALL_MODULES:
         importlib.import_module("SHUKLAMUSIC.plugins" + all_module)
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")

@@ -52,21 +52,69 @@ for _method_name in ("reply", "reply_text", "edit", "edit_text"):
         setattr(Message, _method_name, _make_dwp_wrapper(_orig_method))
 
 
+def _save_bot_session_to_env(token_prefix: str, session_str: str):
+    import os
+    env_path = os.path.join(os.getcwd(), ".env")
+    try:
+        lines = []
+        if os.path.exists(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        new_lines = [
+            l for l in lines
+            if not l.strip().startswith("BOT_SESSION_STRING=")
+            and not l.strip().startswith("BOT_SESSION_PREFIX=")
+        ]
+        new_lines.append(f"BOT_SESSION_PREFIX={token_prefix}")
+        new_lines.append(f"BOT_SESSION_STRING={session_str}")
+        with open(env_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(new_lines) + "\n")
+    except Exception:
+        pass
+
+
 class SHUKLA(Client):
     def __init__(self):
+        import os
         LOGGER(__name__).info("Starting Bot...")
+        token = config.BOT_TOKEN or ""
+        token_prefix = token[:16]
+        saved_prefix = os.environ.get("BOT_SESSION_PREFIX", "")
+        saved_session = os.environ.get("BOT_SESSION_STRING", "")
 
-        super().__init__(
-            name="RosumiMusicBot",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            bot_token=config.BOT_TOKEN,
-            in_memory=True,
-            max_concurrent_transmissions=7,
-        )
+        if saved_session and saved_prefix == token_prefix:
+            super().__init__(
+                name="RosumiMusicBot",
+                api_id=config.API_ID,
+                api_hash=config.API_HASH,
+                session_string=saved_session,
+                in_memory=True,
+                max_concurrent_transmissions=7,
+            )
+        else:
+            super().__init__(
+                name="RosumiMusicBot",
+                api_id=config.API_ID,
+                api_hash=config.API_HASH,
+                bot_token=config.BOT_TOKEN,
+                in_memory=True,
+                max_concurrent_transmissions=7,
+            )
 
     async def start(self):
+        import os
         await super().start()
+        try:
+            token = config.BOT_TOKEN or ""
+            token_prefix = token[:16]
+            if os.environ.get("BOT_SESSION_PREFIX") != token_prefix:
+                exported = await self.export_session_string()
+                if exported:
+                    os.environ["BOT_SESSION_PREFIX"] = token_prefix
+                    os.environ["BOT_SESSION_STRING"] = exported
+                    _save_bot_session_to_env(token_prefix, exported)
+        except Exception:
+            pass
 
         me = await self.get_me()
 
