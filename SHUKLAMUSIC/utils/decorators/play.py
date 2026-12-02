@@ -43,6 +43,39 @@ links = {}
 
 def PlayWrapper(command):
     async def wrapper(client, message):
+        try:
+            return await _play_wrapper_body(command, client, message)
+        except Exception as error:
+            # Never leave the user with silence: report the real reason so it
+            # can be fixed instead of looking like a dead bot.
+            import traceback
+
+            traceback.print_exc()
+            try:
+                from SHUKLAMUSIC.logging import LOGGER
+
+                LOGGER(__name__).error(
+                    f"/play failed in {message.chat.id}: "
+                    f"{type(error).__name__}: {error}"
+                )
+            except Exception:
+                pass
+            try:
+                await message.reply_text(
+                    "⚠️ <b>Play start nahi ho paaya</b>\n\n"
+                    f"<code>{type(error).__name__}: {str(error)[:300]}</code>\n\n"
+                    "Common reasons: assistant session (STRING_SESSION) missing/invalid, "
+                    "bot ya assistant group me admin nahi hai, ya voice chat active nahi hai."
+                )
+            except Exception:
+                pass
+            return None
+
+    return wrapper
+
+
+async def _play_wrapper_body(command, client, message):
+    if True:
         language = await get_lang(message.chat.id)
         _ = get_string(language)
         if message.sender_chat:
@@ -285,5 +318,3 @@ def PlayWrapper(command):
             url,
             fplay,
         )
-
-    return wrapper
