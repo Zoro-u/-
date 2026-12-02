@@ -690,32 +690,54 @@ class Call(PyTgCalls):
 
     async def start(self):
         LOGGER(__name__).info("Starting PyTgCalls Client...\n")
-        if config.STRING1:
-            await self.one.start()
-        if config.STRING2:
-            await self.two.start()
-        if config.STRING3:
-            await self.three.start()
-        if config.STRING4:
-            await self.four.start()
-        if config.STRING5:
-            await self.five.start()
-        if config.STRING6:
-            await self.six.start()
-        if config.STRING7:
-            await self.seven.start()
+        from SHUKLAMUSIC.core.userbot import assistantids, assistants
+
+        clients = [
+            (1, self.one, self.userbot1),
+            (2, self.two, self.userbot2),
+            (3, self.three, self.userbot3),
+            (4, self.four, self.userbot4),
+            (5, self.five, self.userbot5),
+            (6, self.six, self.userbot6),
+            (7, self.seven, self.userbot7),
+        ]
+        for slot, call_client, user_client in clients:
+            if slot not in assistants:
+                continue
+            try:
+                await call_client.start()
+            except Exception as exc:
+                LOGGER(__name__).warning(
+                    f"PyTgCalls assistant {slot} failed to start "
+                    f"({type(exc).__name__}); other bot features will continue."
+                )
+                assistants.remove(slot)
+                user_id = getattr(user_client, "id", None)
+                if user_id in assistantids:
+                    assistantids.remove(user_id)
+                try:
+                    await call_client.stop()
+                except Exception:
+                    pass
+
+        if not assistants:
+            LOGGER(__name__).warning(
+                "No voice-call assistant is available; Telegram bot commands remain online."
+            )
 
     async def decorators(self):
-        for string, client in [
-            (config.STRING1, self.one),
-            (config.STRING2, self.two),
-            (config.STRING3, self.three),
-            (config.STRING4, self.four),
-            (config.STRING5, self.five),
-            (config.STRING6, self.six),
-            (config.STRING7, self.seven),
+        from SHUKLAMUSIC.core.userbot import assistants
+
+        for slot, client in [
+            (1, self.one),
+            (2, self.two),
+            (3, self.three),
+            (4, self.four),
+            (5, self.five),
+            (6, self.six),
+            (7, self.seven),
         ]:
-            if not string:
+            if slot not in assistants:
                 continue
             @client.on_update()
             async def _update_handler(_, update: types.Update, _client=client):

@@ -6,7 +6,7 @@ import errno
 import importlib
 import os
 from aiohttp import web
-from pyrogram import idle
+from pyrogram import filters, idle
 from pytgcalls.exceptions import NoActiveGroupCall
 import config
 from SHUKLAMUSIC import LOGGER, app, userbot
@@ -59,8 +59,10 @@ async def init():
         and not config.STRING6
         and not config.STRING7
     ):
-        LOGGER(__name__).error("String Session Not Filled, Please Fill A Pyrogram Session")
-        exit()
+        LOGGER(__name__).warning(
+            "No assistant STRING_SESSION is configured. Starting the Telegram bot "
+            "without voice-chat playback; add a valid assistant session to enable music."
+        )
     await sudo()
     # ── Enable the action logger by default so every play/settings/download
     #    /autoplay/chatbot action lands in the log channel. Admins can still
@@ -81,6 +83,28 @@ async def init():
             pass
     except:
         pass
+    start_plugin_loaded = False
+    for all_module in ALL_MODULES:
+        module_name = "SHUKLAMUSIC.plugins" + all_module
+        try:
+            importlib.import_module(module_name)
+        except Exception as error:
+            LOGGER("SHUKLAMUSIC.plugins").error(
+                f"Plugin import failed for {module_name}: "
+                f"{type(error).__name__}: {error}"
+            )
+            continue
+        if module_name == "SHUKLAMUSIC.plugins.bot.start":
+            start_plugin_loaded = True
+
+    if not start_plugin_loaded:
+        @app.on_message(filters.command(["start"]) & filters.private)
+        async def _start_fallback(_client, message):
+            await message.reply_text(
+                "⚠️ Bot online hai, lekin start menu load nahi hua. "
+                "Owner ko plugin import error check karna hoga."
+            )
+
     try:
         await app.start()
     except FloodWait as error:
@@ -91,8 +115,6 @@ async def init():
             f"(retry after about {wait_minutes} minutes); shutting down cleanly."
         )
         return
-    for all_module in ALL_MODULES:
-        importlib.import_module("SHUKLAMUSIC.plugins" + all_module)
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
     await register_bot_commands()
     await userbot.start()
