@@ -17,9 +17,10 @@ FALLBACK_DELAY = 12.0
 
 FALLBACK_TEXT = (
     "✅ <b>Bot online hai</b>\n\n"
-    "Aapka message mil gaya, lekin us command ka handler jawab nahi de paaya. "
-    "Thodi der baad dobara try karo ya /start bhejo.\n\n"
-    "<i>Agar ye message baar-baar aaye to console log check karo.</i>"
+    "Command <code>{command}</code> ka jawab nahi ban paaya.\n\n"
+    "• Music ke liye <code>/play song</code> <b>group</b> me bhejo (DM me nahi)\n"
+    "• Menu ke liye /start bhejo\n\n"
+    "<i>Ye message tab aata hai jab handler late hota hai ya error deta hai.</i>"
 )
 
 
@@ -47,8 +48,11 @@ async def ensure_reply(client, message, delay: float = FALLBACK_DELAY):
     await asyncio.sleep(delay)
     if replied_since(chat_id, started):
         return
+    command = (getattr(message, "text", "") or "").strip().split()[0][:32]
     try:
-        await client.send_message(chat_id, FALLBACK_TEXT)
+        await client.send_message(
+            chat_id, FALLBACK_TEXT.format(command=command or "/start")
+        )
         mark_replied(chat_id)
     except Exception:
         pass
