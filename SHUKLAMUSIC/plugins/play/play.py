@@ -408,9 +408,9 @@ async def play_commnd(
             )
             return await play_logs(message, streamtype=f"Playlist : {plist_type}")
         else:
-            if slider or video:
-                # Fast play: auto-stream search results and explicit video
-                # requests directly instead of sending an audio-first chooser.
+            if slider:
+                # Fast play: auto-stream the top search result directly without
+                # requiring the user to tap a selection button.
                 if details["duration_min"]:
                     duration_sec = time_to_seconds(details["duration_min"])
                     if duration_sec > config.DURATION_LIMIT:
@@ -683,38 +683,3 @@ async def slider_queries(client, CallbackQuery, _):
         return await CallbackQuery.edit_message_media(
             media=med, reply_markup=InlineKeyboardMarkup(buttons)
         )
-
-
-# ================================
-#   PLAY IN PRIVATE CHAT (DM)
-# ================================
-@app.on_message(
-    filters.command(
-        ["play", "vplay", "cplay", "cvplay", "playforce", "vplayforce",
-         "cplayforce", "cvplayforce"],
-        prefixes=["/", "!", "%", ",", "", ".", "@", "#"],
-    )
-    & filters.private
-    & ~BANNED_USERS
-)
-async def play_in_private(client, message: Message):
-    """Streaming needs a group voice chat, so explain that instead of silence."""
-    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-
-    try:
-        await message.reply_text(
-            "🎵 <b>Play sirf group me chalta hai</b>\n\n"
-            "Music stream karne ke liye mujhe kisi group me add karo aur wahan "
-            "<code>/play song name</code> bhejo.\n\n"
-            "DM me main sirf settings aur info de sakta hoon.",
-            reply_markup=InlineKeyboardMarkup(
-                [[
-                    InlineKeyboardButton(
-                        "➕ ᴀᴅᴅ ᴍᴇ ᴛᴏ ɢʀᴏᴜᴘ",
-                        url=f"https://t.me/{app.username}?startgroup=true",
-                    )
-                ]]
-            ),
-        )
-    except Exception:
-        pass

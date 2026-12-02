@@ -23,8 +23,7 @@ from pyrogram.types import (
     Message,
 )
 
-from SHUKLAMUSIC import LOGGER, app
-from SHUKLAMUSIC.misc import SUDOERS
+from SHUKLAMUSIC import app
 from SHUKLAMUSIC.utils.database import (
     add_nonadmin_chat,
     get_authuser,
@@ -50,59 +49,33 @@ from SHUKLAMUSIC.utils.inline.settings import (
     vote_mode_markup,
 )
 from SHUKLAMUSIC.utils.inline.start import private_panel
-from SHUKLAMUSIC.utils.logger import action_logs
 from config import BANNED_USERS, OWNER_ID
 import config
 
 
-def _chat_title(message_or_cb) -> str:
-    """Safe chat title for groups, supergroups and private chats."""
-    chat = getattr(message_or_cb, "chat", None)
-    if chat is None:
-        return "Private Chat"
-    return (
-        getattr(chat, "title", None)
-        or getattr(chat, "first_name", None)
-        or getattr(chat, "username", None)
-        or "Private Chat"
+@app.on_message(
+    filters.command(["settings", "setting", "seting"]) & filters.group & ~BANNED_USERS
+)
+@language
+async def settings_mar(client, message: Message, _):
+    buttons = setting_markup(_)
+    await message.reply_text(
+        _["setting_1"].format(app.mention, message.chat.id, message.chat.title),
+        reply_markup=InlineKeyboardMarkup(buttons),
     )
 
 
-@app.on_message(filters.command(["settings", "setting"]) & ~BANNED_USERS)
+@app.on_message(
+    filters.command(["settings", "setting", "seting"]) & filters.private & ~BANNED_USERS
+)
 @language
-async def settings_mar(client, message: Message, _):
-    try:
-        # ── Private / DM: only owner & sudoers may open the settings panel ──
-        if message.chat.type == ChatType.PRIVATE:
-            user_id = getattr(message.from_user, "id", None)
-            if user_id != OWNER_ID and user_id not in SUDOERS:
-                return await message.reply_text(
-                    "🚫 <b>ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ᴏɴʟʏ ғᴏʀ sᴜᴅᴏ ᴜsᴇʀs ᴀɴᴅ ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ.</b>\n\n"
-                    "ᴀᴅᴅ ᴛʜᴇ ʙᴏᴛ ᴛᴏ ᴀ ɢʀᴏᴜᴘ ᴀɴᴅ ᴜsᴇ /settings ᴛʜᴇʀᴇ."
-                )
-            LOGGER(__name__).info(
-                f"[settings] private panel opened by sudo/owner {user_id}"
-            )
-
-        buttons = setting_markup(_)
-        await message.reply_text(
-            _["setting_1"].format(app.mention, message.chat.id, _chat_title(message)),
-            reply_markup=InlineKeyboardMarkup(buttons),
-        )
-        # ── Logger: record settings panel usage ──
-        try:
-            await action_logs(message, "⚙️ sᴇᴛᴛɪɴɢs", "panel opened")
-        except Exception:
-            pass
-    except Exception as e:
-        LOGGER(__name__).error(f"[settings] command failed: {type(e).__name__}: {e}")
-        try:
-            await message.reply_text(
-                "❌ <b>sᴇᴛᴛɪɴɢs ᴘᴀɴᴇʟ ʟᴏᴀᴅ ғᴀɪʟᴇᴅ.</b>\n"
-                f"<code>{type(e).__name__}: {str(e)[:200]}</code>"
-            )
-        except Exception:
-            pass
+async def settings_private_mar(client, message: Message, _):
+    buttons = setting_markup(_)
+    chat_title = message.from_user.first_name if message.from_user else "Private Chat"
+    await message.reply_text(
+        _["setting_1"].format(app.mention, message.chat.id, chat_title),
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
 
 
 @app.on_callback_query(filters.regex("settings_helper") & ~BANNED_USERS)
@@ -113,15 +86,20 @@ async def settings_cb(client, CallbackQuery, _):
     except:
         pass
     buttons = setting_markup(_)
+    chat_title = (
+        CallbackQuery.message.chat.title
+        or (CallbackQuery.from_user.first_name if CallbackQuery.from_user else "Private Chat")
+    )
     return await CallbackQuery.edit_message_text(
         _["setting_1"].format(
             app.mention,
             CallbackQuery.message.chat.id,
-            CallbackQuery.message.chat.title,
+            chat_title,
         ),
         reply_markup=InlineKeyboardMarkup(buttons),
     )
-    
+
+
 @app.on_callback_query(filters.regex("settingsback_helper") & ~BANNED_USERS)
 @languageCB
 async def settings_back_markup(client, CallbackQuery: CallbackQuery, _):
@@ -135,17 +113,24 @@ async def settings_back_markup(client, CallbackQuery: CallbackQuery, _):
         except Exception:
             pass
         buttons = private_panel(_)
-        try:
-            return await CallbackQuery.edit_message_text(
-                _["start_2"].format(CallbackQuery.from_user.mention, app.mention),
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
-        except Exception:
-            # Fall back to a simple text if the start caption cannot be rendered
-            return await CallbackQuery.edit_message_text(
-                f"🏠 <b>ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ</b>\n\n👋 {CallbackQuery.from_user.mention}",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+        from SHUKLAMUSIC.utils import bot_sys_stats
+        from SHUKLAMUSIC.utils.database import get_served_users, get_served_chats
+        UP, CPU, RAM, DISK = await bot_sys_stats()
+        served_users = len(await get_served_users())
+        served_chats = len(await get_served_chats())
+        return await CallbackQuery.edit_message_text(
+            _["start_2"].format(
+                CallbackQuery.from_user.mention,
+                app.mention,
+                UP,
+                DISK,
+                CPU,
+                RAM,
+                served_users,
+                served_chats,
+            ),
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
     else:
         buttons = setting_markup(_)
         return await CallbackQuery.edit_message_reply_markup(
@@ -209,7 +194,6 @@ async def show_bot_info(c: app, q: CallbackQuery):
 @languageCB
 async def without_Admin_rights(client, CallbackQuery, _):
     command = CallbackQuery.matches[0].group(1)
-    buttons = None
     if command == "SEARCHANSWER":
         try:
             return await CallbackQuery.answer(_["setting_2"], show_alert=True)
@@ -282,8 +266,6 @@ async def without_Admin_rights(client, CallbackQuery, _):
         mode = await is_skipmode(CallbackQuery.message.chat.id)
         current = await get_upvote_count(CallbackQuery.message.chat.id)
         buttons = vote_mode_markup(_, current, mode)
-    if buttons is None:
-        return
     try:
         return await CallbackQuery.edit_message_reply_markup(
             reply_markup=InlineKeyboardMarkup(buttons)
@@ -483,9 +465,7 @@ async def authusers_mar(client, CallbackQuery, _):
 @app.on_callback_query(filters.regex("VOMODECHANGE") & ~BANNED_USERS)
 @ActualAdminCB
 async def vote_change(client, CallbackQuery, _):
-    # NOTE: the regex has no capture group, so matches[0].group(1) used to
-    # raise IndexError. Use the callback data instead.
-    command = (CallbackQuery.data or "").strip().split(None, 1)[0]
+    command = CallbackQuery.matches[0].group(1)
     try:
         await CallbackQuery.answer(_["set_cb_3"], show_alert=True)
     except:
@@ -498,15 +478,6 @@ async def vote_change(client, CallbackQuery, _):
         await skip_on(CallbackQuery.message.chat.id)
     current = await get_upvote_count(CallbackQuery.message.chat.id)
     buttons = vote_mode_markup(_, current, mod)
-
-    try:
-        await action_logs(
-            CallbackQuery.message,
-            "⚙️ sᴇᴛᴛɪɴɢs",
-            f"vote mode → {'ON' if mod else 'OFF'}",
-        )
-    except Exception:
-        pass
 
     try:
         return await CallbackQuery.edit_message_reply_markup(

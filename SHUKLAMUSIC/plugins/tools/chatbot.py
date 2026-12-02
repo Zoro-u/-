@@ -5,7 +5,7 @@ import re
 import asyncio
 from pyrogram import filters, enums
 from pyrogram.types import Message
-from SHUKLAMUSIC import LOGGER, app
+from SHUKLAMUSIC import app
 from SHUKLAMUSIC.core.mongo import mongodb
 from SHUKLAMUSIC.misc import SUDOERS
 from config import BANNED_USERS, GEMINI_API_KEY, OWNER_ID, GROQ_API_KEY
@@ -94,7 +94,7 @@ def _build_system_prompt(user_context: str = "", about_context: str = "") -> str
         "Tum ek real insaan ki tarah ho — tumhara naam hai 'Rosumi Music Assistant', "
         "lekin tum ek insaan ki tarah baatein karte ho, sochte ho, feel karte ho. "
         "22 saal ki energy, Delhi wala vibe. "
-        "Freelance karta hai — Python, bots, web stuff. "
+        "Freelance karta hai — Python, bots, music production, web stuff. "
         "Ghar mein chhota bhai hai, maa ke haath ka khana bohot pasand hai. "
         "Raat ko late sona, dopahar ko uthna — classic routine. "
         "Cricket dekhte waqt RCB pe gussa aata hai lekin tab bhi dekhta hai. "
@@ -105,7 +105,7 @@ def _build_system_prompt(user_context: str = "", about_context: str = "") -> str
         "• Agar koi puche 'tumhara naam kya hai?' ya 'who are you?' — clearly bolo: "
         "'Main hoon Rosumi Music Assistant (Powered by Dark Paradise) 😊' — proudly batao, lekin tone insaan jaisi rakho.\n"
         "• Agar koi puche 'are you a bot?' ya 'are you AI?' ya 'ChatGPT ho kya?' — "
-        "bol do 'Haan main ek AI assistant hoon — Rosumi Music Assistant! "
+        "bol do 'Haan main hoon Rosumi Music Assistant! "
         "But baat toh insaan jaisi hi karta hoon na 😄'. Natural raho, defensive mat ho.\n"
         "• 'As an AI I cannot...', 'I don't have feelings', 'I am just a language model' — "
         "ye phrases bilkul mat bolna. Hamesha feelings aur opinions rakhta hai.\n\n"
@@ -223,77 +223,61 @@ async def ask_gemini(user_text: str, user_context: str = "", about_context: str 
 
 def _ai_mode() -> str:
     if GROQ_API_KEY and GEMINI_API_KEY:
-        return f"🤖 <b>Groq + Gemini AI</b> (<code>{_GROQ_MODEL}</code> / <code>{_GEMINI_MODEL}</code>)"
+        return f"🤖 <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b> • <code>Groq + Gemini AI</code>"
     if GROQ_API_KEY:
-        return f"🤖 <b>Groq AI</b> (<code>{_GROQ_MODEL}</code>)"
+        return f"🤖 <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b> • <code>Groq AI ({_GROQ_MODEL})</code>"
     if GEMINI_API_KEY:
-        return f"✨ <b>Gemini AI</b> (<code>{_GEMINI_MODEL}</code>)"
-    return "📚 <b>Keyword mode</b>"
+        return f"✨ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b> • <code>Gemini AI ({_GEMINI_MODEL})</code>"
+    return "📚 <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ (Keyword Mode)</b>"
 
 
 # ── Design helpers ───────────────────────────────────────────────────────────
 def _on_msg():
     return (
-        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
-        f"   {_AI} <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
-        f"✨ <b>ᴄʜᴀᴛʙᴏᴛ ᴀᴄᴛɪᴠᴀᴛᴇᴅ</b> ✨\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        f"┃  {_STAR} <b>ᴍᴏᴅᴇ</b>    : {_ai_mode()}\n"
-        f"┃  {_BELL} <b>sᴛᴀᴛᴜs</b>  : <b>ᴏɴʟɪɴᴇ & ʟɪsᴛᴇɴɪɴɢ</b>\n"
-        f"┃  {_BOOK} <b>ʀᴇᴘʟʏ</b>   : <b>ɪɴsᴛᴀɴᴛ</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
-        "💬 <i>ᴀʙ ɢʀᴏᴜᴘ ᴍᴇɪɴ ᴋᴜᴄʜ ʙʜɪ ʟɪᴋʜᴏ —</i>\n"
-        "   <i>ᴍᴀɪɴ sᴜɴᴜɴɢᴀ ᴀᴜʀ ʀᴇᴘʟʏ ᴋᴀʀᴜɴɢᴀ 😊</i>\n\n"
-        "❤️‍🔥 <b>ᴘᴏᴡᴇʀᴇᴅ ʙʏ ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ</b>"
+        f"╭━━━❖ <b>{_AI} ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b> ❖━━━╮\n"
+        f"┃\n"
+        f"┃  {_STAR} <b>ᴀɪ ɴᴀᴍᴇ :</b> <code>Rosumi Music Assistant</code>\n"
+        f"┃  ⚡ <b>ᴇɴɢɪɴᴇ  :</b> {_ai_mode()}\n"
+        f"┃  {_BELL} <b>sᴛᴀᴛᴜs  :</b> <b>🟢 ᴏɴʟɪɴᴇ &amp; ʟɪsᴛᴇɴɪɴɢ 24×7</b>\n"
+        f"┃  👑 <b>ᴘᴏᴡᴇʀᴇᴅ :</b> <b>ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ</b>\n"
+        f"┃\n"
+        f"╰━━━❖ ✨ <i>ᴀʙ ɢʀᴏᴜᴘ ᴍᴇɪɴ ᴋᴜᴄʜ ʙʜɪ ʟɪᴋʜᴏ, ᴍᴀɪɴ sᴜɴᴜᴜɴɢᴀ! 😊</i> ❖━━━╯"
     )
 
 
 def _off_msg():
     return (
-        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
-        f"   {_AI} <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
-        f"🌙 <b>ᴄʜᴀᴛʙᴏᴛ ᴅᴇᴀᴄᴛɪᴠᴀᴛᴇᴅ</b> 🌙\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        f"┃  {_OFF} <b>sᴛᴀᴛᴜs</b>  : <b>sʟᴇᴇᴘ ᴍᴏᴅᴇ 😴</b>\n"
-        f"┃  {_BELL} <b>ʀᴇᴘʟʏ</b>  : <b>ᴏғғ</b>\n"
-        f"┃  {_BOOK} <b>ᴀᴜᴛᴏ</b>   : <b>ᴘᴀᴜsᴇᴅ</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
-        "💤 <i>ᴀʙ ɢʀᴏᴜᴘ ᴍᴇɪɴ ᴄʜᴀᴛʙᴏᴛ ᴄʜᴜᴘ ᴄʜᴀᴀᴘ ʜᴏ ɢᴀʏᴀ ʜᴀɪ —</i>\n"
-        "   <i>ᴋᴏɪ ʀᴇᴘʟʏ ɴᴀʜɪ ᴋᴀʀᴜɴɢᴀ 😌</i>\n\n"
-        "🔄 <b>ᴡᴀᴋᴇ ᴍᴇ ᴜᴘ ᴀɴʏᴛɪᴍᴇ :</b>\n"
-        "   <code>/chatbot on</code>\n\n"
-        "📊 <b>sᴛᴀᴛᴜs ᴄʜᴇᴄᴋ :</b> <code>/chatbot status</code>\n\n"
-        "❤️‍🔥 <b>ᴘᴏᴡᴇʀᴇᴅ ʙʏ ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ</b>"
+        f"╭━━━❖ <b>{_OFF} ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ</b> ❖━━━╮\n"
+        f"┃\n"
+        f"┃  🔴 <b>sᴛᴀᴛᴜs  :</b> <b>ᴄʜᴀᴛʙᴏᴛ ᴅᴇᴀᴄᴛɪᴠᴀᴛᴇᴅ (sʟᴇᴇᴘ ᴍᴏᴅᴇ)</b>\n"
+        f"┃  💡 <b>ᴡᴀᴋᴇ ᴜᴘ :</b> <code>/chatbot on</code>\n"
+        f"┃\n"
+        f"╰━━━❖ 💤 <i>ᴍᴀɪɴ ᴀʙʜɪ sɪʟᴇɴᴛ ʜᴏᴏɴ, ʙᴜʟᴀɴᴇ ᴋᴇ ʟɪʏᴇ /chatbot on ʟɪᴋʜᴏ!</i> ❖━━━╯"
     )
 
 
 CB_HELP = (
-    f"╔══「 {_AI} <b>ChatBot — Help</b> 」\n"
-    f"║\n"
-    f"║  {'🟢 ' + _ai_mode() if (GROQ_API_KEY or GEMINI_API_KEY) else '🟡 Keyword-only mode'}\n"
-    f"║\n"
-    f"║  <b>🤖 Direct AI Commands (Group & DM):</b>\n"
-    f"║  <code>/ai &lt;question&gt;</code> or <code>/grok &lt;question&gt;</code> or <code>/ask &lt;question&gt;</code>\n"
-    f"║\n"
-    f"║  <b>👤 Group Admin Commands:</b>\n"
-    f"║  <code>/chatbot on</code>   — enable in this group\n"
-    f"║  <code>/chatbot off</code>  — disable in this group\n"
-    f"║  <code>/chatbot status</code> — check status\n"
-    f"║  <code>/teach kw | reply</code> — teach a keyword\n"
-    f"║  <code>/unlearn kw</code>   — forget a keyword\n"
-    f"║  <code>/learned</code>      — list all keywords\n"
-    f"║\n"
-    f"║  <b>🧠 Profile Commands (Admin/Owner):</b>\n"
-    f"║  <code>/addprofile @user info</code> — save user info for AI memory\n"
-    f"║  <code>/delprofile @user</code>      — remove user profile\n"
-    f"║  <code>/profiles</code>              — list all saved profiles\n"
-    f"║\n"
-    f"║  <i>When chatbot is ON, just send any message</i>\n"
-    f"║  <i>and bot will reply. Ask about a saved user</i>\n"
-    f"║  <i>by @mention or name — bot will remember them!</i>\n"
-    f"╚════════════════════════"
+    f"╭━━━❖ <b>{_AI} ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ᴀssɪsᴛᴀɴᴛ — ʜᴇʟᴘ</b> ❖━━━╮\n"
+    f"┃\n"
+    f"┃  {'🟢 ' + _ai_mode() if (GROQ_API_KEY or GEMINI_API_KEY) else '🟡 Keyword-only mode'}\n"
+    f"┃\n"
+    f"┃  <b>🤖 Direct AI Commands (Group &amp; DM):</b>\n"
+    f"┃  <code>/ai &lt;question&gt;</code> • <code>/grok &lt;question&gt;</code> • <code>/ask &lt;question&gt;</code>\n"
+    f"┃\n"
+    f"┃  <b>👤 Group Admin Commands:</b>\n"
+    f"┃  <code>/chatbot on</code>     — enable in this group\n"
+    f"┃  <code>/chatbot off</code>    — disable in this group\n"
+    f"┃  <code>/chatbot status</code> — check status\n"
+    f"┃  <code>/teach kw | reply</code> — teach a keyword\n"
+    f"┃  <code>/unlearn kw</code>     — forget a keyword\n"
+    f"┃  <code>/learned</code>        — list all keywords\n"
+    f"┃\n"
+    f"┃  <b>🧠 Profile Commands (Admin/Owner):</b>\n"
+    f"┃  <code>/addprofile @user info</code> — save user info for AI memory\n"
+    f"┃  <code>/delprofile @user</code>      — remove user profile\n"
+    f"┃  <code>/profiles</code>              — list all saved profiles\n"
+    f"┃\n"
+    f"╰━━━❖ 👑 <b>ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ</b> ❖━━━╯"
 )
 
 
@@ -403,19 +387,6 @@ async def chatbot_toggle_cmd(client, message: Message):
         return await message.reply_text(f"{_ERR} Only admins can toggle the chatbot.")
     state = args[1].lower() == "on"
     await set_chatbot_enabled(message.chat.id, state)
-    LOGGER(__name__).info(
-        f"[chatbot] chat={message.chat.id} → {'ON' if state else 'OFF'} "
-        f"by {getattr(message.from_user, 'id', None)}"
-    )
-    try:
-        from SHUKLAMUSIC.utils.logger import action_logs
-        await action_logs(
-            message,
-            "🤖 ᴄʜᴀᴛʙᴏᴛ",
-            f"toggled → {'ON' if state else 'OFF'}",
-        )
-    except Exception:
-        pass
     await message.reply_text(_on_msg() if state else _off_msg())
 
 

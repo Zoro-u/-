@@ -61,15 +61,6 @@ async def get_assistant_number(chat_id: int) -> str:
     return assistant
 
 
-class AssistantUnavailable(RuntimeError):
-    """No assistant (STRING_SESSION) account is online.
-
-    ``random.choice(assistants)`` on an empty list raised
-    ``IndexError: Cannot choose from an empty sequence`` deep inside /play,
-    which told the user nothing. This explicit error is reported instead.
-    """
-
-
 async def get_client(assistant: int):
     if int(assistant) == 1:
         return userbot.one
@@ -99,11 +90,6 @@ async def set_assistant_new(chat_id, number):
 async def set_assistant(chat_id):
     from SHUKLAMUSIC.core.userbot import assistants
 
-    if not assistants:
-        raise AssistantUnavailable(
-            "Koi assistant account online nahi hai. STRING_SESSION secret "
-            "set karein (assistant account ka session string) aur bot restart karein."
-        )
     ran_assistant = random.choice(assistants)
     assistantdict[chat_id] = ran_assistant
     await assdb.update_one(
@@ -145,11 +131,6 @@ async def get_assistant(chat_id: int) -> str:
 async def set_calls_assistant(chat_id):
     from SHUKLAMUSIC.core.userbot import assistants
 
-    if not assistants:
-        raise AssistantUnavailable(
-            "Koi assistant account online nahi hai. STRING_SESSION secret "
-            "set karein (assistant account ka session string) aur bot restart karein."
-        )
     ran_assistant = random.choice(assistants)
     assistantdict[chat_id] = ran_assistant
     await assdb.update_one(
@@ -273,9 +254,9 @@ async def get_autoplay(chat_id: int) -> bool:
     cached = autoplay.get(chat_id)
     if cached is not None:
         return bool(cached)
-    # Load from MongoDB on first access
+    # Load from MongoDB on first access (default True so autoplay works out-of-the-box)
     doc = await autoplaydb.find_one({"chat_id": chat_id})
-    state = bool(doc.get("autoplay", False)) if doc else False
+    state = bool(doc.get("autoplay", True)) if doc else True
     autoplay[chat_id] = state
     return state
 
@@ -479,6 +460,9 @@ async def remove_nonadmin_chat(chat_id: int):
 
 
 async def is_on_off(on_off: int) -> bool:
+    if on_off == 2:
+        disabled = await onoffdb.find_one({"on_off": -2})
+        return not bool(disabled)
     onoff = await onoffdb.find_one({"on_off": on_off})
     if not onoff:
         return False
@@ -486,16 +470,17 @@ async def is_on_off(on_off: int) -> bool:
 
 
 async def add_on(on_off: int):
-    is_on = await is_on_off(on_off)
+    if on_off == 2:
+        await onoffdb.delete_one({"on_off": -2})
+    is_on = await onoffdb.find_one({"on_off": on_off})
     if is_on:
         return
     return await onoffdb.insert_one({"on_off": on_off})
 
 
 async def add_off(on_off: int):
-    is_off = await is_on_off(on_off)
-    if not is_off:
-        return
+    if on_off == 2:
+        await onoffdb.update_one({"on_off": -2}, {"$set": {"on_off": -2}}, upsert=True)
     return await onoffdb.delete_one({"on_off": on_off})
 
 

@@ -22,6 +22,3 @@ userinfo_img_*.png
 SHUKLAMUSIC/assets/game_bg.jpg
 node_modules/
 .aistudio/
-
-# runtime cache (startup cooldown marker, downloads)
-.cache/

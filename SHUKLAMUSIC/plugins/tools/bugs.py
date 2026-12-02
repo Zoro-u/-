@@ -16,7 +16,6 @@ from pyrogram import filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, CallbackQuery
 from config import OWNER_ID as owner_id
 from SHUKLAMUSIC import app
-import config
 
 
 def content(msg: Message) -> [None, str]:
@@ -84,7 +83,7 @@ async def bugs(_, msg: Message):
             )
             await app.send_photo(
                 -1001802990747,
-                photo=config.BUGS_IMG_URL,
+                photo="https://telegra.ph/file/f66e5843568d4b7f2a652.jpg",
                 caption=f"{bug_report}",
                 reply_markup=InlineKeyboardMarkup(
                     [

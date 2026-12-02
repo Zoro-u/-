@@ -14,7 +14,6 @@
 import random
 from typing import Union
 from pyrogram import filters, types
-from pyrogram import enums
 from pyrogram.enums import ChatType
 from pyrogram.types import InlineKeyboardMarkup, Message, InlineKeyboardButton
 from SHUKLAMUSIC import app
@@ -237,11 +236,7 @@ async def helper_cb(client, CallbackQuery):
 @app.on_callback_query(filters.regex('managebot123'))
 async def on_back_button(client, CallbackQuery):
     callback_data = CallbackQuery.data.strip()
-    try:
-        cb = callback_data.split(None, 1)[1]
-    except IndexError:
-        cb = "settings_back_helper"
-    _ = await get_string("en")
+    cb = callback_data.split(None, 1)[1]
     keyboard = help_pannel(_, True)
     if cb == "settings_back_helper":
         await CallbackQuery.edit_message_text(

@@ -14,7 +14,6 @@
 from pyrogram import Client
 import config
 from ..logging import LOGGER
-
 assistants = []
 assistantids = []
 
@@ -64,94 +63,168 @@ class Userbot(Client):
             session_string=str(config.STRING7),
         )
 
-    async def _start_assistant(self, slot, client):
-        """Start one assistant without allowing its failure to stop the bot."""
-        try:
-            await client.start()
-            me = getattr(client, "me", None) or await client.get_me()
-            client.id = me.id
-            client.name = me.mention
-            client.username = me.username
-        except Exception as exc:
-            detail = str(exc).strip()[:200]
-            LOGGER(__name__).warning(
-                f"Assistant account {slot} failed to start "
-                f"({type(exc).__name__}: {detail}). "
-                "If this says AuthKeyUnregistered/Unauthorized, generate a new "
-                "STRING_SESSION from the assistant account."
-            )
-            try:
-                await client.stop()
-            except Exception:
-                pass
-            return False
-
-        if slot not in assistants:
-            assistants.append(slot)
-        if client.id not in assistantids:
-            assistantids.append(client.id)
-
-        try:
-            await client.join_chat("DarkParadiseXNetwork")
-        except Exception:
-            pass
-        try:
-            await client.send_message(config.LOGGER_ID, "Assistant Started")
-        except Exception:
-            LOGGER(__name__).warning(
-                f"Assistant account {slot} could not send its LOGGER_ID notice; "
-                "continuing without that notice."
-            )
-        LOGGER(__name__).info(f"Assistant {slot} started as {client.name}")
-        return True
-
     async def start(self):
-        LOGGER(__name__).info("Starting Assistants...")
-        assistants.clear()
-        assistantids.clear()
-        configured = [
-            (1, self.one, config.STRING1),
-            (2, self.two, config.STRING2),
-            (3, self.three, config.STRING3),
-            (4, self.four, config.STRING4),
-            (5, self.five, config.STRING5),
-            (6, self.six, config.STRING6),
-            (7, self.seven, config.STRING7),
-        ]
-        for slot, client, session in configured:
-            if session:
-                await self._start_assistant(slot, client)
-            else:
-                LOGGER(__name__).info(
-                    f"Assistant slot {slot} is not configured (no session string)."
+        LOGGER(__name__).info(f"Starting Assistants...")
+        if config.STRING1:
+            await self.one.start()
+            try:
+                await self.one.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(1)
+            try:
+                await self.one.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 1 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
                 )
+            self.one.id = self.one.me.id
+            self.one.name = self.one.me.mention
+            self.one.username = self.one.me.username
+            assistantids.append(self.one.id)
+            LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
 
-        if not assistants:
-            LOGGER(__name__).warning(
-                "No assistant session is online. The Telegram bot will remain available, "
-                "but voice-chat playback requires at least one valid STRING_SESSION."
-            )
+        if config.STRING2:
+            await self.two.start()
+            try:
+                await self.two.join_chat("DarkParadiseXNetwork")
+                await self.two.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(2)
+            try:
+                await self.two.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 2 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.two.id = self.two.me.id
+            self.two.name = self.two.me.mention
+            self.two.username = self.two.me.username
+            assistantids.append(self.two.id)
+            LOGGER(__name__).info(f"Assistant Two Started as {self.two.name}")
+
+        if config.STRING3:
+            await self.three.start()
+            try:
+                await self.three.join_chat("DarkParadiseXNetwork")
+                await self.three.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(3)
+            try:
+                await self.three.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 3 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.three.id = self.three.me.id
+            self.three.name = self.three.me.mention
+            self.three.username = self.three.me.username
+            assistantids.append(self.three.id)
+            LOGGER(__name__).info(f"Assistant Three Started as {self.three.name}")
+
+        if config.STRING4:
+            await self.four.start()
+            try:
+                await self.four.join_chat("DarkParadiseXNetwork")
+                await self.four.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(4)
+            try:
+                await self.four.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 4 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.four.id = self.four.me.id
+            self.four.name = self.four.me.mention
+            self.four.username = self.four.me.username
+            assistantids.append(self.four.id)
+            LOGGER(__name__).info(f"Assistant Four Started as {self.four.name}")
+
+        if config.STRING5:
+            await self.five.start()
+            try:
+                await self.five.join_chat("DarkParadiseXNetwork")
+                await self.five.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(5)
+            try:
+                await self.five.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 5 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.five.id = self.five.me.id
+            self.five.name = self.five.me.mention
+            self.five.username = self.five.me.username
+            assistantids.append(self.five.id)
+            LOGGER(__name__).info(f"Assistant Five Started as {self.five.name}")
+
+        if config.STRING6:
+            await self.six.start()
+            try:
+                await self.six.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(6)
+            try:
+                await self.six.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 6 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.six.id = self.six.me.id
+            self.six.name = self.six.me.mention
+            self.six.username = self.six.me.username
+            assistantids.append(self.six.id)
+            LOGGER(__name__).info(f"Assistant Six Started as {self.six.name}")
+
+        if config.STRING7:
+            await self.seven.start()
+            try:
+                await self.seven.join_chat("DarkParadiseXNetwork")
+            except:
+                pass
+            assistants.append(7)
+            try:
+                await self.seven.send_message(config.LOGGER_ID, "Assistant Started")
+            except:
+                LOGGER(__name__).warning(
+                    "Assistant Account 7 could not send the startup message to LOGGER_ID; "
+                    "continuing without the logger notification."
+                )
+            self.seven.id = self.seven.me.id
+            self.seven.name = self.seven.me.mention
+            self.seven.username = self.seven.me.username
+            assistantids.append(self.seven.id)
+            LOGGER(__name__).info(f"Assistant Seven Started as {self.seven.name}")
 
     async def stop(self):
-        LOGGER(__name__).info("Stopping Assistants...")
-        configured = [
-            (1, self.one, config.STRING1),
-            (2, self.two, config.STRING2),
-            (3, self.three, config.STRING3),
-            (4, self.four, config.STRING4),
-            (5, self.five, config.STRING5),
-            (6, self.six, config.STRING6),
-            (7, self.seven, config.STRING7),
-        ]
-        for slot, client, session in configured:
-            if not session or not getattr(client, "is_connected", False):
-                continue
-            try:
-                await client.stop()
-            except Exception as exc:
-                LOGGER(__name__).warning(
-                    f"Assistant account {slot} could not be stopped "
-                    f"({type(exc).__name__}); continuing cleanup."
-                )
-        assistants.clear()
-        assistantids.clear()
+        LOGGER(__name__).info(f"Stopping Assistants...")
+        try:
+            if config.STRING1:
+                await self.one.stop()
+            if config.STRING2:
+                await self.two.stop()
+            if config.STRING3:
+                await self.three.stop()
+            if config.STRING4:
+                await self.four.stop()
+            if config.STRING5:
+                await self.five.stop()
+            if config.STRING6:
+                await self.six.stop()
+            if config.STRING7:
+                await self.seven.stop()
+        except:
+            pass

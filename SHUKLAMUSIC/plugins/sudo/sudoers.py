@@ -22,7 +22,6 @@ from SHUKLAMUSIC.utils.decorators.language import language
 from SHUKLAMUSIC.utils.extraction import extract_user
 from SHUKLAMUSIC.utils.inline import close_markup
 from config import BANNED_USERS, OWNER_ID
-import config
 
 _G = ButtonStyle.SUCCESS   # 🟢
 _R = ButtonStyle.DANGER    # 🔴
@@ -73,7 +72,7 @@ async def sudoers_list(client, message: Message):
         [InlineKeyboardButton("👁 ᴠɪᴇᴡ sᴜᴅᴏ ʟɪsᴛ", callback_data="check_sudo_list", style=_G)],
     ])
     await message.reply_video(
-        video=config.SUDO_IMG_URL,
+        video="https://files.catbox.moe/56u1wc.mp4",
         caption=(
             "**🔐 sᴜᴅᴏ ʟɪsᴛ — ᴏᴡɴᴇʀ ᴏɴʟʏ**\n\n"
             "**»** ʙᴜᴛᴛᴏɴ ᴅᴀʙᴀᴋᴇ sᴜᴅᴏ ʟɪsᴛ ᴅᴇᴋʜᴏ.\n\n"

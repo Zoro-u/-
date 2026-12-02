@@ -211,9 +211,7 @@ def _start_inactivity_loop():
     global _INACTIVITY_STARTED
     if not _INACTIVITY_STARTED:
         _INACTIVITY_STARTED = True
-        from SHUKLAMUSIC.utils.tasks import spawn
-
-        spawn(inactivity_checker_loop(), name="chatfight-inactivity")
+        asyncio.create_task(inactivity_checker_loop())
 
 
 async def start_word_game(chat_id):
@@ -804,10 +802,7 @@ _AUTO_LOOP_STARTED = False
 async def _auto_chatfight_loop():
     """Background task: fire a random ChatFight game every 20 minutes."""
     while True:
-        try:
-            await asyncio.sleep(GAME_DURATION_SECONDS)
-        except asyncio.CancelledError:
-            raise  # let shutdown cancel us cleanly
+        await asyncio.sleep(GAME_DURATION_SECONDS)
         try:
             async for doc in chatfight_auto_db.find({"enabled": True}):
                 chat_id = doc["chat_id"]
@@ -828,30 +823,15 @@ async def _auto_chatfight_loop():
             pass
 
 
-_AUTO_LOOP_TASK = None
-
-
 def _start_auto_loop():
-    global _AUTO_LOOP_STARTED, _AUTO_LOOP_TASK
+    global _AUTO_LOOP_STARTED
     if not _AUTO_LOOP_STARTED:
         _AUTO_LOOP_STARTED = True
-        # ``spawn`` keeps a strong reference and registers the task for clean
-        # cancellation on shutdown (no "Task was destroyed but it is pending").
-        from SHUKLAMUSIC.utils.tasks import spawn
-
-        _AUTO_LOOP_TASK = spawn(_auto_chatfight_loop(), name="auto-chatfight")
+        asyncio.create_task(_auto_chatfight_loop())
 
 
-# Start the loop when this module is loaded. ``spawn`` defers the coroutine
-# until an event loop exists, so importing this plugin can never crash.
-from SHUKLAMUSIC.utils.tasks import spawn as _spawn
-
-
-async def _boot_auto_loop():
-    _start_auto_loop()
-
-
-_spawn(_boot_auto_loop(), name="chatfight-auto")
+# Start the loop when this module is loaded
+asyncio.get_event_loop().call_soon(_start_auto_loop)
 
 
 @app.on_message(filters.command(["chatfighton", "cfon"]) & filters.group & ~BANNED_USERS)

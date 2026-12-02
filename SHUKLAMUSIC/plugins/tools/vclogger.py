@@ -213,9 +213,7 @@ async def start_vc_monitoring(chat_id: int):
         vc_active_users[chat_id] = await _get_participants(chat_id)
     except Exception:
         vc_active_users[chat_id] = set()
-    from SHUKLAMUSIC.utils.tasks import spawn
-
-    spawn(_monitor_loop(chat_id), name=f"vc-monitor-{chat_id}")
+    asyncio.create_task(_monitor_loop(chat_id))
 
 
 async def stop_vc_monitoring(chat_id: int):

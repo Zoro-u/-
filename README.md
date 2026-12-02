@@ -102,24 +102,6 @@ Every music card shows these inline buttons:
 2. Go to **Tools → Secrets** and add the required variables (see below).
 3. Hit **Run** — the workflow starts automatically.
 
-The workflow and deployment both run `python3 run.py`. It opens the HTTP
-health port **before** importing the bot, so Replit/Heroku/Docker health checks
-never kill the deployment while Telegram is still connecting. The same server
-answers on `/`, `/ping` and `/health`.
-
-### Startup troubleshooting
-
-* `[Boot] ...` line missing → the process never reached Python; check the run
-  command and that `requirements.txt` installed.
-* `Boot diagnostics | api_id=MISSING / bot_token=MISSING` → a required secret
-  is empty. The bot now logs this instead of dying silently.
-* `Bot authentication failed (...)` → `BOT_TOKEN`, `API_ID` or `API_HASH` is
-  wrong/revoked.
-* `mongo=not set (in-memory fallback)` → `MONGO_DB_URI` is empty. The bot still
-  starts, but settings/queues are not persisted.
-* `Bot could not start after 3 attempts` → network/Telegram outage; the full
-  traceback is printed and also written to `log.txt`.
-
 ---
 
 ## ⚙️ Environment Variables
@@ -140,8 +122,6 @@ answers on `/`, `/ping` and `/health`.
 | `UPSTREAM_REPO` | ⚙️ | This repo | GitHub repo URL for updates |
 | `UPSTREAM_BRANCH` | ⚙️ | `main` | Branch to pull updates from |
 | `DURATION_LIMIT` | ⚙️ | `17000` | Max song duration (minutes) |
-| `VC_IDLE_LEAVE_SECONDS` | ⚙️ | `300` | How long the assistant stays in the VC after the queue ends (0 = leave at once) |
-| `AUTO_LEAVE_ON_QUEUE_EMPTY` | ⚙️ | `False` | `True` restores the old "leave as soon as the last song ends" behaviour |
 | `SUPPORT_CHANNEL` | ⚙️ | Nobita channel | Support channel URL |
 | `SUPPORT_CHAT` | ⚙️ | Nobita group | Support group URL |
 

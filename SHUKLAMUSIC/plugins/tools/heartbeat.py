@@ -4,7 +4,6 @@
 #    to keep the bot alive and confirm it's running.
 # -----------------------------------------------
 import asyncio
-from SHUKLAMUSIC.utils.tasks import spawn
 import time
 from pyrogram import filters
 from pyrogram.types import Message, InlineKeyboardButton, InlineKeyboardMarkup
@@ -76,7 +75,7 @@ async def _heartbeat_loop():
 
 
 # Start the loop as a background task when the module loads
-spawn(_heartbeat_loop(), name="heartbeat")
+asyncio.create_task(_heartbeat_loop())
 
 
 # ── Command handler ──────────────────────────────────────────────────────────

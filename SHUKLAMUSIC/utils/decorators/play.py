@@ -12,7 +12,6 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
-import config
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import (
     ChatAdminRequired,
@@ -26,7 +25,6 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from SHUKLAMUSIC import YouTube, app
 from SHUKLAMUSIC.misc import SUDOERS
 from SHUKLAMUSIC.utils.database import (
-    AssistantUnavailable,
     get_assistant,
     get_cmode,
     get_lang,
@@ -44,39 +42,6 @@ links = {}
 
 def PlayWrapper(command):
     async def wrapper(client, message):
-        try:
-            return await _play_wrapper_body(command, client, message)
-        except Exception as error:
-            # Never leave the user with silence: report the real reason so it
-            # can be fixed instead of looking like a dead bot.
-            import traceback
-
-            traceback.print_exc()
-            try:
-                from SHUKLAMUSIC.logging import LOGGER
-
-                LOGGER(__name__).error(
-                    f"/play failed in {message.chat.id}: "
-                    f"{type(error).__name__}: {error}"
-                )
-            except Exception:
-                pass
-            try:
-                await message.reply_text(
-                    "⚠️ <b>Play start nahi ho paaya</b>\n\n"
-                    f"<code>{type(error).__name__}: {str(error)[:300]}</code>\n\n"
-                    "Common reasons: assistant session (STRING_SESSION) missing/invalid, "
-                    "bot ya assistant group me admin nahi hai, ya voice chat active nahi hai."
-                )
-            except Exception:
-                pass
-            return None
-
-    return wrapper
-
-
-async def _play_wrapper_body(command, client, message):
-    if True:
         language = await get_lang(message.chat.id)
         _ = get_string(language)
         if message.sender_chat:
@@ -156,18 +121,13 @@ async def _play_wrapper_body(command, client, message):
                 else:
                     if message.from_user.id not in admins:
                         return await message.reply_text(_["play_4"])
-        # ── Video detection (safe for every command spelling) ──
-        #   vplay / cvplay / vplayforce / cvplayforce  → video
-        #   play  / cplay  / playforce / cplayforce    → audio
-        #   "-v" flag anywhere in the text             → video
-        #   replying to a video/document               → video
-        _cmd = (message.command[0] or "").lower()
-        if _cmd.startswith("v") or _cmd.startswith("cv") or "-v" in (message.text or ""):
-            video = True
-        elif video_telegram is not None:
+        if message.command[0][0] == "v":
             video = True
         else:
-            video = None
+            if "-v" in message.text:
+                video = True
+            else:
+                video = True if message.command[0][1] == "v" else None
         if message.command[0][-1] == "e":
             if not await is_active_chat(chat_id):
                 return await message.reply_text(_["play_16"])
@@ -176,23 +136,7 @@ async def _play_wrapper_body(command, client, message):
             fplay = None
 
         if not await is_active_chat(chat_id):
-            try:
-                userbot = await get_assistant(chat_id)
-            except AssistantUnavailable as error:
-                return await message.reply_text(
-                    "⚠️ <b>Assistant account online nahi hai</b>\n\n"
-                    f"{error}\n\n"
-                    "<b>Kaise theek karein:</b>\n"
-                    "1. Assistant account se session string banayein\n"
-                    "2. Hosting ke Variables/Secrets me <code>STRING_SESSION</code> add karein\n"
-                    "3. Bot restart karein"
-                )
-            if userbot is None:
-                return await message.reply_text(
-                    "⚠️ <b>Assistant account online nahi hai</b>\n\n"
-                    "Hosting ke Variables/Secrets me <code>STRING_SESSION</code> "
-                    "add karein aur bot restart karein."
-                )
+            userbot = await get_assistant(chat_id)
             need_join = False
             try:
                 try:
@@ -335,3 +279,5 @@ async def _play_wrapper_body(command, client, message):
             url,
             fplay,
         )
+
+    return wrapper

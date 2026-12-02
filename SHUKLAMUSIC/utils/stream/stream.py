@@ -16,15 +16,10 @@ from random import randint
 from typing import Union
 from pyrogram.types import InlineKeyboardMarkup
 import config
-from SHUKLAMUSIC import LOGGER, Carbon, YouTube, app
+from SHUKLAMUSIC import Carbon, YouTube, app
 from SHUKLAMUSIC.core.call import SHUKLA
 from SHUKLAMUSIC.misc import db
-from SHUKLAMUSIC.utils.database import (
-    add_active_video_chat,
-    is_active_chat,
-    remove_active_chat,
-    remove_active_video_chat,
-)
+from SHUKLAMUSIC.utils.database import add_active_video_chat, is_active_chat
 from SHUKLAMUSIC.utils.exceptions import AssistantErr
 from SHUKLAMUSIC.utils.inline import aq_markup, close_markup, stream_markup
 from SHUKLAMUSIC.utils.pastebin import SHUKLABin
@@ -50,30 +45,6 @@ async def stream(
         return
     if forceplay:
         await SHUKLA.force_stop_stream(chat_id)
-
-    # ── Re-sync "is this chat really streaming?" ────────────────────────────
-    # The database flag survives crashes/restarts. When it says "active" but
-    # the assistant is no longer inside the voice chat, /play and /vplay used
-    # to only append to the queue: nothing played and no video ever appeared.
-    # Detect that stale state, clear it and join the call again.
-    active = await is_active_chat(chat_id)
-    if active:
-        try:
-            connected = await SHUKLA.is_connected(chat_id)
-        except Exception:
-            connected = True
-        if not connected:
-            LOGGER(__name__).warning(
-                f"[stream] stale active chat {chat_id}: assistant is not in the "
-                "voice chat; resetting state and joining again"
-            )
-            db[chat_id] = []
-            try:
-                await remove_active_chat(chat_id)
-                await remove_active_video_chat(chat_id)
-            except Exception:
-                pass
-            active = False
     if streamtype == "playlist":
         msg = f"{_['play_19']}\n\n"
         count = 0
@@ -94,7 +65,7 @@ async def stream(
                 continue
             if duration_sec > config.DURATION_LIMIT:
                 continue
-            if active:
+            if await is_active_chat(chat_id):
                 await put_queue(
                     chat_id,
                     original_chat_id,
@@ -186,37 +157,11 @@ async def stream(
             file_path, direct = await YouTube.download(
                 vidid, mystic, videoid=True, video=status
             )
-        except Exception as e:
-            LOGGER(__name__).error(
-                f"[stream/youtube] download failed for {vidid} (video={status}): "
-                f"{type(e).__name__}: {e}"
-            )
+        except:
             raise AssistantErr(_["play_14"])
         if not file_path:
-            LOGGER(__name__).error(
-                f"[stream/youtube] download returned no file for {vidid} (video={status})"
-            )
             raise AssistantErr(_["play_14"])
-        if status:
-            # Video requested: make sure we really got a playable video container.
-            # Never silently report success after an audio-only fallback: the
-            # downloader validates video streams, and this guard protects any
-            # future source that bypasses that validation.
-            if not str(file_path).lower().endswith((".mp4", ".mkv", ".webm")):
-                LOGGER(__name__).error(
-                    f"[stream/youtube] video requested but got non-video file "
-                    f"{file_path!r} for {vidid}; refusing audio-only playback"
-                )
-                raise AssistantErr(_["play_14"])
-            else:
-                LOGGER(__name__).info(
-                    f"[stream/youtube] video stream ready for {vidid}: {file_path}"
-                )
-        else:
-            LOGGER(__name__).info(
-                f"[stream/youtube] audio stream ready for {vidid}: {file_path}"
-            )
-        if active:
+        if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -278,7 +223,7 @@ async def stream(
         file_path = result["filepath"]
         title = result["title"]
         duration_min = result["duration_min"]
-        if active:
+        if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -331,7 +276,7 @@ async def stream(
         title = (result["title"]).title()
         duration_min = result["dur"]
         status = True if video else None
-        if active:
+        if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -385,7 +330,7 @@ async def stream(
         thumbnail = result["thumb"]
         duration_min = "Live Track"
         status = True if video else None
-        if active:
+        if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -449,7 +394,7 @@ async def stream(
         link = result
         title = "ɪɴᴅᴇx ᴏʀ ᴍ3ᴜ8 ʟɪɴᴋ"
         duration_min = "00:00"
-        if active:
+        if await is_active_chat(chat_id):
             await put_queue_index(
                 chat_id,
                 original_chat_id,

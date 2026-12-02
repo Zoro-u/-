@@ -33,15 +33,7 @@ async def make_carbon(code):
     image.name = "carbon.png"
     return image
     
-_session = None
-
-
-def _get_session():
-    """Create the shared HTTP session lazily (safe outside a running loop)."""
-    global _session
-    if _session is None or _session.closed:
-        _session = ClientSession()
-    return _session
+aiohttpsession = ClientSession()
 
 pattern = re.compile(r"^text/|json$|yaml$|xml$|toml$|x-sh$|x-shellscript$")
 
@@ -65,7 +57,7 @@ async def paste(content):
 async def isPreviewUp(preview: str) -> bool:
     for _ in range(7):
         try:
-            async with _get_session().head(preview, timeout=2) as resp:
+            async with aiohttpsession.head(preview, timeout=2) as resp:
                 status = resp.status
                 size = resp.content_length
         except asyncio.TimeoutError:

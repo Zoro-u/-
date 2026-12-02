@@ -1,8 +1,7 @@
 import asyncio
-from SHUKLAMUSIC.utils.tasks import spawn
 import os
-import random
 import re
+import random
 import html
 import time
 import json as _json
@@ -20,7 +19,7 @@ from pyrogram.types import (
 import yt_dlp
 
 import config
-from SHUKLAMUSIC import LOGGER, app
+from SHUKLAMUSIC import app
 from SHUKLAMUSIC.misc import _boot_, SUDOERS
 from SHUKLAMUSIC.plugins.sudo.sudoers import sudoers_list
 from SHUKLAMUSIC.utils import bot_sys_stats
@@ -51,7 +50,6 @@ from SHUKLAMUSIC.utils.inline import help_pannel, private_panel, start_panel
 from config import BANNED_USERS
 from strings import get_string
 from SHUKLAMUSIC.utils.branding import BRAND_NAME, BRAND_LINK, POWERED_BY
-from SHUKLAMUSIC.utils.logger import action_logs
 
 # ================================
 #        DATABASE SETUP
@@ -77,117 +75,94 @@ def _next_start_media(user_id):
 
 
 def _apply_bot_images(target: str, urls: list[str]):
-    """Backwards-compatible shim → central image manager."""
-    try:
-        from SHUKLAMUSIC.utils.image_manager import apply_slot
-        apply_slot(target, urls)
-    except Exception as e:
-        LOGGER(__name__).warning(f"[images] apply failed for {target}: {e}")
+    if not urls:
+        return
+    first_url = urls[0]
+    if target in ("start", "all"):
+        config.START_MEDIA = list(urls)
+        YUMI_PICS[:] = list(urls)
+        config.START_IMG_URL = first_url
+        non_video = [u for u in urls if not u.lower().endswith((".mp4", ".m4v", ".mov"))]
+        if non_video:
+            config.START_PICS = non_video
+    if target in ("ping", "all"):
+        config.PING_IMG_URL = first_url
+        config.PING_VIDEO_URL = first_url
+    if target in ("stats", "all"):
+        config.STATS_IMG_URL = first_url
+    if target in ("playlist", "all"):
+        config.PLAYLIST_IMG_URL = first_url
+    if target in ("stream", "all"):
+        config.STREAM_IMG_URL = first_url
+        config.TELEGRAM_AUDIO_URL = first_url
+        config.TELEGRAM_VIDEO_URL = first_url
+    if target in ("welcome", "all"):
+        config.WELCOME_BACKGROUND_URL = first_url
+    if target in ("game", "all"):
+        config.GAME_BACKGROUND_URL = first_url
 
 
 async def _load_saved_bot_images():
     try:
-        from SHUKLAMUSIC.utils.image_manager import load_saved
-        await load_saved()
-    except Exception as e:
-        LOGGER(__name__).warning(f"[images] boot load failed: {e}")
+        from SHUKLAMUSIC.core.mongo import mongodb
+        async for doc in mongodb.bot_images.find({}):
+            t = doc.get("target")
+            u = doc.get("urls") or []
+            if t and u:
+                _apply_bot_images(t, u)
+    except Exception:
+        pass
 
 
-spawn(_load_saved_bot_images(), name="bot-images")
+asyncio.create_task(_load_saved_bot_images())
 
 
-def _extract_urls(text: str) -> list[str]:
-    return re.findall(r"https?://[^\s,<>\"']+", text or "")
-
-
-async def _upload_to_catbox(path: str) -> str | None:
-    """Upload a local file to catbox.moe and return the public url."""
-    try:
-        form = aiohttp.FormData()
-        form.add_field("reqtype", "fileupload")
-        with open(path, "rb") as fh:
-            payload = fh.read()
-        form.add_field("fileToUpload", payload, filename=os.path.basename(path))
-        async with aiohttp.ClientSession() as session:
-            async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
-                if resp.status == 200:
-                    url = (await resp.text()).strip()
-                    if url.startswith("http"):
-                        return url
-    except Exception as e:
-        LOGGER(__name__).warning(f"[images] catbox upload failed: {e}")
-    return None
-
-
-@app.on_message(filters.command(["images", "setimg"]) & (filters.user(config.OWNER_ID) | SUDOERS))
+@app.on_message(filters.command(["images", "setimg", "setimage"]) & ~BANNED_USERS)
 async def manage_bot_images(client, message: Message):
-    """
-    /images                     → full panel with every slot
-    /setimg <slot>              → show current value for that slot
-    /setimg <slot> <url>        → set that slot
-    /setimg <slot>              (reply/upload photo|video) → upload + set
-    /setimg all <url>           → set every slot at once
-    /setimg reset <slot|all>    → restore defaults
-    """
-    from SHUKLAMUSIC.utils import image_manager as IM
+    uid = message.from_user.id if message.from_user else 0
+    if str(uid) != str(config.OWNER_ID) and uid not in SUDOERS:
+        return await message.reply_text("❌ Only Owner and Sudo Users can use <code>/setimg</code>!")
 
     raw_text = (message.text or message.caption or "").strip()
     parts = raw_text.split()
     cmd = parts[0].lstrip("/").split("@")[0].lower() if parts else "images"
 
     has_own_media = bool(message.photo or message.video or message.document or message.animation)
+    has_reply = bool(message.reply_to_message)
 
-    # ── /images → full panel ──
-    if cmd == "images":
-        return await message.reply_text(IM.render_panel())
-
-    args = parts[1:]
-
-    # ── /setimg with no args → panel ──
-    if not args and not message.reply_to_message and not has_own_media:
-        return await message.reply_text(IM.render_panel())
-
-    # ── /setimg reset <slot|all> ──
-    if args and args[0].lower() == "reset":
-        target = args[1].lower() if len(args) > 1 else "all"
-        if target == "all":
-            n = IM.reset_all()
-            try:
-                from SHUKLAMUSIC.core.mongo import mongodb
-                await mongodb.bot_images.delete_many({})
-            except Exception:
-                pass
-            return await message.reply_text(
-                f"♻️ <b>All {n} image slots restored to defaults!</b>"
-            )
-        if target not in IM.IMAGE_SLOTS:
-            return await message.reply_text(IM.slots_help_text())
-        IM.reset_slot(target)
-        await IM.delete_slot(target)
-        return await message.reply_text(
-            f"♻️ <b>{IM.slot_emoji(target)} {IM.slot_label(target)}</b> reset to default.\n\n"
-            f"🔗 <code>{IM.current_value(target)}</code>"
+    if cmd == "images" or (len(parts) < 2 and not has_reply and not has_own_media):
+        text = (
+            "🖼️ <b>ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ — ɪᴍᴀɢᴇ ᴍᴀɴᴀɢᴇʀ</b>\n\n"
+            f"• <b>start:</b> <code>{', '.join(config.START_MEDIA[:3])}</code> ({len(config.START_MEDIA)} items)\n"
+            f"• <b>ping:</b> <code>{config.PING_IMG_URL}</code>\n"
+            f"• <b>stats:</b> <code>{config.STATS_IMG_URL}</code>\n"
+            f"• <b>playlist:</b> <code>{config.PLAYLIST_IMG_URL}</code>\n"
+            f"• <b>stream:</b> <code>{config.STREAM_IMG_URL}</code>\n"
+            f"• <b>welcome:</b> <code>{config.WELCOME_BACKGROUND_URL}</code>\n"
+            f"• <b>game:</b> <code>{config.GAME_BACKGROUND_URL}</code>\n\n"
+            "<b>ᴄʜᴀɴɢᴇ ᴀɴʏ ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ:</b>\n"
+            "• <code>/setimg start https://files.catbox.moe/xxx.mp4</code>\n"
+            "• <code>/setimg ping https://files.catbox.moe/xxx.mp4</code>\n"
+            "• <code>/setimg stats https://files.catbox.moe/xxx.jpg</code>\n"
+            "• <code>/setimg all https://files.catbox.moe/xxx.jpg</code>\n"
+            "• Or reply to any Photo/Video/Link or send Photo/Video with caption <code>/setimg start</code>!"
         )
+        return await message.reply_text(text)
 
-    # ── resolve target slot ──
-    target = None
+    valid_targets = {"start", "ping", "stats", "playlist", "stream", "welcome", "game", "all"}
+    target = "start"
     url_arg = ""
 
-    if args and args[0].lower() in IM.IMAGE_SLOTS:
-        target = args[0].lower()
-        if len(args) > 1:
-            url_arg = " ".join(args[1:]).strip()
-    elif args and args[0].lower() == "all":
-        target = "all"
-        if len(args) > 1:
-            url_arg = " ".join(args[1:]).strip()
-    elif args and args[0].startswith("http"):
-        target = "start"
-        url_arg = " ".join(args).strip()
-    elif args:
-        return await message.reply_text(IM.slots_help_text())
+    if len(parts) >= 2:
+        if parts[1].lower() in valid_targets:
+            target = parts[1].lower()
+            if len(parts) >= 3:
+                url_arg = " ".join(parts[2:]).strip()
+        elif parts[1].startswith("http"):
+            target = "start"
+            url_arg = " ".join(parts[1:]).strip()
 
-    # ── media upload / reply ──
+    # Check if a media file was either replied to OR sent directly with caption /setimg
     media_msg = None
     if not url_arg:
         rep = message.reply_to_message
@@ -198,31 +173,26 @@ async def manage_bot_images(client, message: Message):
 
     if media_msg is not None:
         status = await message.reply_text("⏳ ᴜᴘʟᴏᴀᴅɪɴɢ ᴍᴇᴅɪᴀ ᴛᴏ ᴄᴀᴛʙᴏx.ᴍᴏᴇ...")
-        dl_path = None
+        dl_path = await media_msg.download()
         try:
-            dl_path = await media_msg.download()
-            uploaded = await _upload_to_catbox(dl_path)
-            if uploaded:
-                url_arg = uploaded
-                try:
-                    await status.delete()
-                except Exception:
-                    pass
-            else:
-                return await status.edit_text(
-                    "❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴀ ᴅɪʀᴇᴄᴛ ʟɪɴᴋ ɪɴsᴛᴇᴀᴅ."
-                )
+            form = aiohttp.FormData()
+            form.add_field("reqtype", "fileupload")
+            with open(dl_path, "rb") as fh:
+                file_bytes = fh.read()
+            form.add_field("fileToUpload", file_bytes, filename=os.path.basename(dl_path))
+            async with aiohttp.ClientSession() as session:
+                async with session.post("https://catbox.moe/user/api.php", data=form) as resp:
+                    if resp.status == 200:
+                        url_arg = (await resp.text()).strip()
+            await status.delete()
         except Exception as e:
-            LOGGER(__name__).error(f"[images] media upload error: {type(e).__name__}: {e}")
-            return await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {type(e).__name__}")
+            await status.edit_text(f"❌ ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ: {e}")
+            return
         finally:
             if dl_path and os.path.exists(dl_path):
-                try:
-                    os.remove(dl_path)
-                except Exception:
-                    pass
+                os.remove(dl_path)
 
-    # ── urls from reply text / quote / own text ──
+    # Extract URLs from reply text, reply caption, quote, or message text
     if not url_arg:
         candidates = []
         if message.reply_to_message:
@@ -232,63 +202,29 @@ async def manage_bot_images(client, message: Message):
         if quote_obj and getattr(quote_obj, "text", None):
             candidates.append(quote_obj.text)
         candidates.append(raw_text)
-        found = _extract_urls(" ".join(candidates))
+        found = re.findall(r"https?://[^\s,<>\"']+", " ".join(candidates))
         if found:
             url_arg = ",".join(found)
 
-    urls = _extract_urls(url_arg)
-
-    # ── no url at all → just show the slot ──
+    urls = re.findall(r"https?://[^\s,<>\"']+", url_arg)
     if not urls:
-        if target and target != "all":
-            return await message.reply_text(IM.render_slot_detail(target))
         return await message.reply_text(
-            "❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ʟɪɴᴋ, ᴏʀ "
-            "ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ."
+            "❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ <code>https://...</code> ɪᴍᴀɢᴇ/ᴠɪᴅᴇᴏ ʟɪɴᴋ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴘʜᴏᴛᴏ/ᴠɪᴅᴇᴏ."
         )
 
-    # ── apply ──
-    if target == "all":
-        n = IM.apply_all(urls)
-        try:
-            from SHUKLAMUSIC.core.mongo import mongodb
-            for slot in IM.ALL_SLOTS:
-                await mongodb.bot_images.update_one(
-                    {"target": slot},
-                    {"$set": {"target": slot, "urls": urls}},
-                    upsert=True,
-                )
-        except Exception as e:
-            LOGGER(__name__).warning(f"[images] bulk save failed: {e}")
-        LOGGER(__name__).info(
-            f"[images] bulk update by {getattr(message.from_user, 'id', None)} → {urls[:2]}"
-        )
-        return await message.reply_text(
-            f"✅ <b>{n} sʟᴏᴛs ᴜᴘᴅᴀᴛᴇᴅ!</b>\n\n🔗 <code>{', '.join(urls[:3])}</code>"
-        )
-
-    if not target:
-        return await message.reply_text(IM.slots_help_text())
-
-    IM.apply_slot(target, urls)
-    await IM.save_slot(target, urls)
-
-    LOGGER(__name__).info(
-        f"[images] slot '{target}' updated by {getattr(message.from_user, 'id', None)}"
-    )
+    _apply_bot_images(target, urls)
     try:
-        from SHUKLAMUSIC.utils.logger import action_logs
-        await action_logs(
-            message, "🖼️ ɪᴍᴀɢᴇ", f"slot={target} → {urls[0][:60]}"
+        from SHUKLAMUSIC.core.mongo import mongodb
+        await mongodb.bot_images.update_one(
+            {"target": target},
+            {"$set": {"target": target, "urls": urls}},
+            upsert=True,
         )
     except Exception:
         pass
 
-    return await message.reply_text(
-        f"✅ <b>{IM.slot_emoji(target)} {IM.slot_label(target)}</b> ᴜᴘᴅᴀᴛᴇᴅ!\n\n"
-        f"🔑 <b>sʟᴏᴛ :</b> <code>{target}</code>\n"
-        f"🔗 <b>ɴᴇᴡ :</b> <code>{', '.join(urls[:3])}</code>\n\n"
-        f"<i>Restart ke baad bhi ye image use hogi ✨</i>"
+    await message.reply_text(
+        f"✅ <b>Updated <code>{target}</code> media successfully!</b>\n🔗 <code>{', '.join(urls)}</code>"
     )
 
 
@@ -402,7 +338,9 @@ async def get_welcome_caption(msg_type, default_text, user, bot, chat=None):
 # ================================
 #        START COMMAND (DM)
 # ================================
-async def _start_pm_impl(client, message: Message, _):
+@app.on_message(filters.command(["start"]) & filters.private & ~BANNED_USERS)
+@LanguageStart
+async def start_pm(client, message: Message, _):
     
     # --- REACTION START ---
     try:
@@ -583,88 +521,48 @@ async def _start_pm_impl(client, message: Message, _):
                 except Exception:
                     await message.reply_text(searched_text, reply_markup=key, disable_web_page_preview=True)
         elif name.startswith("dl_"):
-            # ── Download handler — uses download_song/download_video (yt-dlp format-18 fallback) ──
-            m = await message.reply_text("⏬ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ ʏᴏᴜʀ sᴏɴɢ, ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ... ❤️‍🔥")
+            # ── Download handler — uses download_song/download_video ──
+            m = await message.reply_text("⏬ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ ʏᴏᴜʀ ᴍᴇᴅɪᴀ, ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ... ❤️‍🔥")
             try:
-                from SHUKLAMUSIC.platforms.Youtube import download_song, download_video
+                from SHUKLAMUSIC.platforms.Youtube import download_song, download_video, _resolve_track_title
                 parts   = name[3:].rsplit("_", 1)
                 vidid   = parts[0]
                 dl_type = parts[1] if len(parts) == 2 else "a"
                 powered = f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>"
                 yt_url  = f"https://www.youtube.com/watch?v={vidid}"
-
-                if not vidid or len(vidid) < 3:
-                    await m.edit_text("❌ ɪɴᴠᴀʟɪᴅ ᴠɪᴅᴇᴏ ɪᴅ. ᴛʀʏ ᴀɢᴀɪɴ.")
-                    return
-
-                LOGGER(__name__).info(
-                    f"[dl_] user={getattr(message.from_user, 'id', None)} "
-                    f"vidid={vidid} type={dl_type}"
-                )
-                try:
-                    await action_logs(
-                        message,
-                        "⬇️ ᴅᴏᴡɴʟᴏᴀᴅ",
-                        f"vidid={vidid} type={'video' if dl_type == 'v' else 'audio'}",
-                    )
-                except Exception:
-                    pass
+                track_title = await _resolve_track_title(vidid) or "Rosumi Music Track"
 
                 if dl_type == "v":
-                    out_file = await download_video(yt_url)
+                    out_file = await download_video(yt_url, title_hint=track_title)
                 else:
-                    out_file = await download_song(yt_url)
+                    out_file = await download_song(yt_url, title_hint=track_title)
+                    mp3_candidate = os.path.join("downloads", f"{vidid}.mp3")
+                    if os.path.exists(mp3_candidate) and os.path.getsize(mp3_candidate) > 20_000:
+                        out_file = mp3_candidate
 
                 if not out_file or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
-                    LOGGER(__name__).warning(
-                        f"[dl_] download returned nothing | vidid={vidid} "
-                        f"type={dl_type} out={out_file!r}"
-                    )
-                    # Video failed but audio may still work → graceful fallback
-                    if dl_type == "v":
-                        try:
-                            await m.edit_text("⚠️ ᴠɪᴅᴇᴏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ, sᴇɴᴅɪɴɢ ᴀᴜᴅɪᴏ ɪɴsᴛᴇᴀᴅ...")
-                            out_file = await download_song(yt_url)
-                            dl_type = "a"
-                        except Exception:
-                            out_file = None
-                    if not out_file or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
-                        await m.edit_text(
-                            "❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ ᴏʀ ᴜsᴇ ᴀ ᴅɪғғᴇʀᴇɴᴛ sᴏɴɢ."
-                        )
-                        return
+                    await m.edit_text("❌ ᴅᴏᴡɴʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
+                    return
 
-                try:
-                    await m.delete()
-                except Exception:
-                    pass
-
+                await m.delete()
                 if dl_type == "v":
                     await app.send_video(
                         chat_id=message.chat.id,
                         video=out_file,
-                        caption=f"🎬 <b>HD ᴠɪᴅᴇᴏ — ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
+                        caption=f"🎬 <b>{track_title}</b>\n\n{powered}",
                         supports_streaming=True,
                     )
                 else:
                     await app.send_audio(
                         chat_id=message.chat.id,
                         audio=out_file,
-                        caption=f"🎵 <b>HD ᴀᴜᴅɪᴏ — ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ</b>\n\n{powered}",
+                        title=track_title,
+                        performer="Rosumi Music Bot",
+                        caption=f"🎵 <b>{track_title}</b>\n\n{powered}",
                     )
-                LOGGER(__name__).info(
-                    f"[dl_] delivered | vidid={vidid} type={dl_type} file={out_file}"
-                )
-            except Exception as e:
-                LOGGER(__name__).error(
-                    f"[dl_] failed | name={name} | {type(e).__name__}: {e}"
-                )
+            except Exception:
                 try:
-                    await m.edit_text(
-                        "❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ.\n"
-                        f"<code>{type(e).__name__}: {str(e)[:200]}</code>\n\n"
-                        "ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ."
-                    )
+                    await m.edit_text("❌ ᴅᴏᴡɴʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.")
                 except Exception:
                     pass
     else:
@@ -697,40 +595,6 @@ async def _start_pm_impl(client, message: Message, _):
                 chat_id=config.LOGGER_ID,
                 text=f"❖ {message.from_user.mention} ᴊᴜsᴛ sᴛᴀʀᴛᴇᴅ ᴛʜᴇ ʙᴏᴛ.\n\n<b>๏ ᴜsᴇʀ ɪᴅ :</b> <code>{message.from_user.id}</code>\n<b>๏ ᴜsᴇʀɴᴀᴍᴇ :</b> @{message.from_user.username}",
             )
-
-
-@app.on_message(filters.command(["start"]) & filters.private & ~BANNED_USERS)
-@LanguageStart
-async def start_pm(client, message: Message, _):
-    try:
-        status = await message.reply_text("🎵 Rosumi Music Bot is online — loading your menu…")
-    except Exception as exc:
-        LOGGER(__name__).warning(
-            f"Could not acknowledge /start in chat {message.chat.id}: "
-            f"{type(exc).__name__}: {exc}"
-        )
-        return
-
-    try:
-        await _start_pm_impl(client, message, _)
-    except Exception as exc:
-        LOGGER(__name__).exception(
-            f"/start menu failed for chat {message.chat.id}: "
-            f"{type(exc).__name__}: {exc}"
-        )
-        try:
-            await status.edit_text(
-                "⚠️ Bot online hai, lekin menu load nahi ho paya. "
-                "Thodi der baad /start ya /help dobara try karein."
-            )
-        except Exception:
-            pass
-    else:
-        try:
-            await status.delete()
-        except Exception:
-            pass
-
 
 # ================================
 #        START COMMAND (GROUP)

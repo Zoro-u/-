@@ -28,11 +28,11 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "python3 run.py"
+args = "python3 -m SHUKLAMUSIC"
 
 [deployment]
 deploymentTarget = "vm"
-run = ["python3", "run.py"]
+run = ["python3", "-m", "SHUKLAMUSIC"]
 
 [userenv]
 

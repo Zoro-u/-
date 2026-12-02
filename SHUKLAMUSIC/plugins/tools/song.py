@@ -179,7 +179,10 @@ async def song_download_cb(client, cq, lang):
         uploader = info.get("uploader", "YouTube")
 
         if stype == "audio":
-            file_path = await download_song(yturl)
+            file_path = await download_song(yturl, title_hint=title)
+            mp3_candidate = os.path.join("downloads", f"{vidid}.mp3")
+            if os.path.exists(mp3_candidate) and os.path.getsize(mp3_candidate) > 20_000:
+                file_path = mp3_candidate
             if not file_path:
                 try:
                     await cq.message.edit_caption(lang["song_10"])
@@ -202,7 +205,7 @@ async def song_download_cb(client, cq, lang):
                 reply_to_message_id=cq.message.id,
             )
         else:
-            file_path = await download_video(yturl)
+            file_path = await download_video(yturl, title_hint=title)
             if not file_path:
                 try:
                     await cq.message.edit_caption(lang["song_10"])
@@ -233,10 +236,9 @@ async def song_download_cb(client, cq, lang):
         except Exception:
             pass
     finally:
-        # Cleanup temp files
-        for f in [file_path, thumb]:
-            if f and os.path.exists(f):
-                try:
-                    os.remove(f)
-                except Exception:
-                    pass
+        # Only remove the temporary thumbnail file, keep cached downloads/ media intact
+        if thumb and os.path.exists(thumb):
+            try:
+                os.remove(thumb)
+            except Exception:
+                pass

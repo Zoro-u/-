@@ -1,9 +1,11 @@
 from typing import Dict, List, Union
+from config import MONGO_DB_URI
+from motor.motor_asyncio import AsyncIOMotorClient as MongoCli
 
-# Resilient wrapper: an empty/missing MONGO_DB_URI must not crash the import.
-from SHUKLAMUSIC.core.mongo import mongodb
 
-nightdb = mongodb.Rankings.nightmode
+mongo = MongoCli(MONGO_DB_URI).Rankings
+
+nightdb = mongo.nightmode
 
 
 async def nightmode_on(chat_id : int) :
