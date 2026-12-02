@@ -401,9 +401,7 @@ async def get_welcome_caption(msg_type, default_text, user, bot, chat=None):
 # ================================
 #        START COMMAND (DM)
 # ================================
-@app.on_message(filters.command(["start"]) & filters.private & ~BANNED_USERS)
-@LanguageStart
-async def start_pm(client, message: Message, _):
+async def _start_pm_impl(client, message: Message, _):
     
     # --- REACTION START ---
     try:
@@ -698,6 +696,40 @@ async def start_pm(client, message: Message, _):
                 chat_id=config.LOGGER_ID,
                 text=f"❖ {message.from_user.mention} ᴊᴜsᴛ sᴛᴀʀᴛᴇᴅ ᴛʜᴇ ʙᴏᴛ.\n\n<b>๏ ᴜsᴇʀ ɪᴅ :</b> <code>{message.from_user.id}</code>\n<b>๏ ᴜsᴇʀɴᴀᴍᴇ :</b> @{message.from_user.username}",
             )
+
+
+@app.on_message(filters.command(["start"]) & filters.private & ~BANNED_USERS)
+@LanguageStart
+async def start_pm(client, message: Message, _):
+    try:
+        status = await message.reply_text("🎵 Rosumi Music Bot is online — loading your menu…")
+    except Exception as exc:
+        LOGGER(__name__).warning(
+            f"Could not acknowledge /start in chat {message.chat.id}: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        return
+
+    try:
+        await _start_pm_impl(client, message, _)
+    except Exception as exc:
+        LOGGER(__name__).exception(
+            f"/start menu failed for chat {message.chat.id}: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        try:
+            await status.edit_text(
+                "⚠️ Bot online hai, lekin menu load nahi ho paya. "
+                "Thodi der baad /start ya /help dobara try karein."
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            await status.delete()
+        except Exception:
+            pass
+
 
 # ================================
 #        START COMMAND (GROUP)

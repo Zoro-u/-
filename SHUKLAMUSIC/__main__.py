@@ -115,6 +115,7 @@ async def init():
         pass
     await start_keepalive()
     LOGGER("SHUKLAMUSIC").info("Bot fully started!")
+    await app.notify_started_once()
     await idle()
     await app.stop()
     await userbot.stop()

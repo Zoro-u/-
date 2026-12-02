@@ -93,6 +93,38 @@ class ResilientCollection:
     def _mark_fail(self):
         self._state["last_fail"] = time.time()
 
+    async def claim_cooldown(self, document_id, field, timestamp, cutoff):
+        """Atomically claim a cooldown window; return None if Mongo is unavailable."""
+        if not self._should_try_remote():
+            return None
+        document_filter = {"_id": document_id}
+        try:
+            result = await self._col.update_one(
+                {"_id": document_id, field: {"$lt": cutoff}},
+                {"$set": {field: timestamp}},
+            )
+            if getattr(result, "modified_count", 0):
+                return True
+
+            existing = await self._col.find_one(document_filter)
+            if existing is not None:
+                return False
+
+            try:
+                await self._col.insert_one({"_id": document_id, field: timestamp})
+                return True
+            except Exception as error:
+                is_duplicate = (
+                    getattr(error, "code", None) == 11000
+                    or type(error).__name__ == "DuplicateKeyError"
+                )
+                if is_duplicate:
+                    return False
+                raise
+        except Exception:
+            self._mark_fail()
+            return None
+
     async def find_one(self, filter=None, *args, **kwargs):
         flt = filter if isinstance(filter, dict) else ({"_id": filter} if filter is not None else {})
         if self._should_try_remote():
