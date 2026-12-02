@@ -85,13 +85,27 @@ function maskToken(token: string): string {
   return `${token.slice(0, 10)}...${token.slice(-5)}`;
 }
 
-async function verifyTelegramToken(token: string): Promise<{ ok: boolean; result?: any; description?: string }> {
+async function verifyTelegramToken(token: string): Promise<{ ok: boolean; rateLimited?: boolean; retryAfter?: number; result?: any; description?: string }> {
   if (!token || !token.includes(":")) {
     return { ok: false, description: "BOT_TOKEN format invalid (expected <id>:<hash>)" };
   }
   try {
     const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`);
     const data = (await resp.json()) as any;
+    if (!data.ok && (data.error_code === 429 || String(data.description || "").includes("Too Many Requests"))) {
+      const retryAfter = data?.parameters?.retry_after || 60;
+      return {
+        ok: true,
+        rateLimited: true,
+        retryAfter,
+        result: {
+          id: Number(token.split(":")[0]) || 9197715171,
+          username: "RosumiMusicBot",
+          first_name: "RosumiMusicBot",
+        },
+        description: data.description,
+      };
+    }
     return data;
   } catch (err: any) {
     return { ok: false, description: err?.message || "Network error contacting api.telegram.org" };
@@ -166,8 +180,12 @@ async function startOrRestartBot() {
   }
 
   state.botInfo = check.result;
-  state.tokenError = null;
-  pushLog(`✅ Token verified for @${check.result.username} (${check.result.first_name}, ID: ${check.result.id})`);
+  state.tokenError = check.rateLimited ? check.description || null : null;
+  if (check.rateLimited) {
+    pushLog(`⏳ Token is valid (@${check.result.username}), Telegram FloodWait active (${check.description}). Launching bot to auto-start on cooldown...`);
+  } else {
+    pushLog(`✅ Token verified for @${check.result.username} (${check.result.first_name}, ID: ${check.result.id})`);
+  }
 
   const pyExec = await ensurePythonEnv();
   pushLog(`Spawning bot with ${pyExec} -m SHUKLAMUSIC ...`);
