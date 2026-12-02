@@ -13,6 +13,7 @@ from typing import Union
 from urllib.parse import parse_qs, urlparse
 import yt_dlp
 import aiohttp as _aiohttp_module
+from SHUKLAMUSIC.utils.media import has_video_stream
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -676,7 +677,15 @@ async def download_video(link: str, title_hint: str = None) -> str:
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp4")
     if os.path.exists(file_path) and os.path.getsize(file_path) > 0:
-        return file_path
+        if await has_video_stream(file_path):
+            return file_path
+        _LOGGER.warning(
+            f"[download_video] removing cached file without a video stream: {file_path}"
+        )
+        try:
+            os.remove(file_path)
+        except OSError:
+            pass
 
     yt_url = f"https://www.youtube.com/watch?v={video_id}"
     downloaded = False
@@ -744,6 +753,18 @@ async def download_video(link: str, title_hint: str = None) -> str:
                 except Exception:
                     pass
 
+    # A .mp4 suffix or a successful HTTP response does not prove that the
+    # downloader returned a video track. Reject bad output before falling back.
+    if downloaded and not await has_video_stream(file_path):
+        _LOGGER.warning(
+            f"[download_video] downloaded file has no video stream for {video_id}; retrying fallback"
+        )
+        try:
+            os.remove(file_path)
+        except OSError:
+            pass
+        downloaded = False
+
     # ── 3. Fallback: Synthesize 720p H.264 MP4 from Audio + Thumbnail if YouTube blocked video ──
     if not downloaded:
         try:
@@ -777,7 +798,11 @@ async def download_video(link: str, title_hint: str = None) -> str:
             _LOGGER.warning(f"[download_video] synth video fallback failed for {video_id}: {exc}")
 
     if downloaded and os.path.exists(file_path) and os.path.getsize(file_path) > 0:
-        return file_path
+        if await has_video_stream(file_path):
+            return file_path
+        _LOGGER.error(
+            f"[download_video] generated output has no video stream for {video_id}"
+        )
     if os.path.exists(file_path):
         try:
             os.remove(file_path)

@@ -17,7 +17,9 @@ from pyrogram.enums import ChatType
 import config
 from SHUKLAMUSIC import app
 from SHUKLAMUSIC.core.call import SHUKLA, autoend
+from SHUKLAMUSIC.misc import db
 from SHUKLAMUSIC.utils.database import get_client, is_active_chat, is_autoend
+from SHUKLAMUSIC.utils.stream.lifecycle import should_defer_autoend
 
 
 async def auto_leave():
@@ -72,6 +74,10 @@ async def auto_end():
             if datetime.now() > timer:
                 if not await is_active_chat(chat_id):
                     autoend[chat_id] = {}
+                    continue
+                if should_defer_autoend(db.get(chat_id)):
+                    # Keep the deadline expired. The audio stream-end handler
+                    # will leave after this finite track, before the next one.
                     continue
                 autoend[chat_id] = {}
                 try:

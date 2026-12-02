@@ -260,6 +260,19 @@ class Call(PyTgCalls):
             db[chat_id][0]["speed_path"] = out
             db[chat_id][0]["speed"] = speed
 
+    async def _leave_if_autoend_expired(self, client, chat_id: int) -> bool:
+        deadline = autoend.get(chat_id)
+        if (
+            not isinstance(deadline, datetime)
+            or datetime.now() < deadline
+            or not await is_autoend()
+        ):
+            return False
+        autoend[chat_id] = {}
+        await _clear_(chat_id)
+        await client.leave_call(chat_id, close=False)
+        return True
+
     async def force_stop_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
         try:
@@ -381,6 +394,8 @@ class Call(PyTgCalls):
                 loop = loop - 1
                 await set_loop(chat_id, loop)
             await auto_clean(popped)
+            if await self._leave_if_autoend_expired(client, chat_id):
+                return
             if not check:
                 # ── Autoplay: queue a related track instead of leaving ──
                 _ap_on = await get_autoplay(chat_id)
@@ -418,6 +433,8 @@ class Call(PyTgCalls):
                             )
                             if not file_path:
                                 raise ValueError("Autoplay download returned None")
+                            if await self._leave_if_autoend_expired(client, chat_id):
+                                return
                             # Record history only after successful download
                             await add_autoplay_history(chat_id, last_vidid)
                             await add_autoplay_history(chat_id, new_vidid)
@@ -501,6 +518,8 @@ class Call(PyTgCalls):
                 )
             stream = self._build_stream(link, video=video)
             try:
+                if await self._leave_if_autoend_expired(client, chat_id):
+                    return
                 await self._play_on_assistant(client, chat_id, stream)
             except Exception:
                 return await app.send_message(
@@ -548,6 +567,8 @@ class Call(PyTgCalls):
                 )
             stream = self._build_stream(file_path, video=video)
             try:
+                if await self._leave_if_autoend_expired(client, chat_id):
+                    return
                 await self._play_on_assistant(client, chat_id, stream)
             except Exception:
                 return await app.send_message(
@@ -574,6 +595,8 @@ class Call(PyTgCalls):
         elif "index_" in queued:
             stream = self._build_stream(videoid, video=video)
             try:
+                if await self._leave_if_autoend_expired(client, chat_id):
+                    return
                 await self._play_on_assistant(client, chat_id, stream)
             except Exception:
                 return await app.send_message(
@@ -592,6 +615,8 @@ class Call(PyTgCalls):
         else:
             stream = self._build_stream(queued, video=video)
             try:
+                if await self._leave_if_autoend_expired(client, chat_id):
+                    return
                 await self._play_on_assistant(client, chat_id, stream)
             except Exception:
                 return await app.send_message(

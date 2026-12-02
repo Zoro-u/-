@@ -408,9 +408,9 @@ async def play_commnd(
             )
             return await play_logs(message, streamtype=f"Playlist : {plist_type}")
         else:
-            if slider:
-                # Fast play: auto-stream the top search result directly without
-                # requiring the user to tap a selection button.
+            if slider or video:
+                # Fast play: auto-stream search results and explicit video
+                # requests directly instead of sending an audio-first chooser.
                 if details["duration_min"]:
                     duration_sec = time_to_seconds(details["duration_min"])
                     if duration_sec > config.DURATION_LIMIT:

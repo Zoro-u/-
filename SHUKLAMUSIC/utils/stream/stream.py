@@ -170,15 +170,15 @@ async def stream(
             raise AssistantErr(_["play_14"])
         if status:
             # Video requested: make sure we really got a playable video container.
-            # If only audio came back, the VC would show a black screen / no video,
-            # so fall back to audio mode with a clear log instead of silently failing.
+            # Never silently report success after an audio-only fallback: the
+            # downloader validates video streams, and this guard protects any
+            # future source that bypasses that validation.
             if not str(file_path).lower().endswith((".mp4", ".mkv", ".webm")):
-                LOGGER(__name__).warning(
+                LOGGER(__name__).error(
                     f"[stream/youtube] video requested but got non-video file "
-                    f"{file_path!r} for {vidid} — falling back to audio-only stream"
+                    f"{file_path!r} for {vidid}; refusing audio-only playback"
                 )
-                status = None
-                video = False
+                raise AssistantErr(_["play_14"])
             else:
                 LOGGER(__name__).info(
                     f"[stream/youtube] video stream ready for {vidid}: {file_path}"
