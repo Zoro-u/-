@@ -235,6 +235,17 @@ async def init():
         if module_name == "SHUKLAMUSIC.plugins.bot.start":
             start_plugin_loaded = True
 
+    # Plugins may have queued background loops/schedulers while the loop was
+    # not yet available; attach them now that we are inside the event loop.
+    try:
+        from SHUKLAMUSIC.utils.tasks import flush_pending
+        flush_pending()
+    except Exception as error:
+        LOGGER("SHUKLAMUSIC").warning(
+            f"Could not start queued background tasks: "
+            f"{type(error).__name__}: {error}"
+        )
+
     if not start_plugin_loaded:
         @app.on_message(filters.command(["start"]) & filters.private)
         async def _start_fallback(_client, message):

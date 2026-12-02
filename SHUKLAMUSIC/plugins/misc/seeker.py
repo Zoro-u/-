@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+from SHUKLAMUSIC.utils.tasks import spawn
 from SHUKLAMUSIC.misc import db
 from SHUKLAMUSIC.utils.database import get_active_chats, is_music_playing
 
@@ -39,4 +40,4 @@ async def timer():
                 continue
 
 
-asyncio.create_task(timer())
+spawn(timer(), name="seeker-timer")

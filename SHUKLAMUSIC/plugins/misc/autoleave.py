@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+from SHUKLAMUSIC.utils.tasks import spawn
 from datetime import datetime
 from pyrogram.enums import ChatType
 import config
@@ -60,7 +61,7 @@ async def auto_leave():
                     pass
 
 
-asyncio.create_task(auto_leave())
+spawn(auto_leave(), name="auto-leave")
 
 
 async def auto_end():
@@ -93,4 +94,4 @@ async def auto_end():
                     continue
 
 
-asyncio.create_task(auto_end())
+spawn(auto_end(), name="auto-end")

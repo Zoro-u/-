@@ -25,11 +25,19 @@ button = InlineKeyboardMarkup([[
                               ]])
 
 
-aiohttpsession = ClientSession()
+_session = None
+
+
+def _get_session():
+    """Create the shared HTTP session lazily (safe outside a running loop)."""
+    global _session
+    if _session is None or _session.closed:
+        _session = ClientSession()
+    return _session
 
 
 async def post(url: str, *args, **kwargs):
-    async with aiohttpsession.post(url, *args, **kwargs) as resp:
+    async with _get_session().post(url, *args, **kwargs) as resp:
         try:
             data = await resp.json()
         except Exception:

@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+from SHUKLAMUSIC.utils.tasks import spawn
 import config
 from pyrogram import filters
 from pyrogram.enums import ButtonStyle
@@ -642,4 +643,4 @@ async def markup_timer():
                 continue
 
 
-asyncio.create_task(markup_timer())
+spawn(markup_timer(), name="markup-timer")

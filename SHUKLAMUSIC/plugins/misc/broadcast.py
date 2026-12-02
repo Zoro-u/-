@@ -12,6 +12,7 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 import asyncio
+from SHUKLAMUSIC.utils.tasks import spawn
 from pyrogram import filters
 from pyrogram.enums import ButtonStyle, ChatMembersFilter
 from pyrogram.errors import FloodWait
@@ -362,4 +363,4 @@ async def auto_clean():
             continue
 
 
-asyncio.create_task(auto_clean())
+spawn(auto_clean(), name="auto-clean")

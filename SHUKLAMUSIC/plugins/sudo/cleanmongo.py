@@ -140,7 +140,8 @@ async def _check_mongo_size():
 
 _mongo_scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
 _mongo_scheduler.add_job(_check_mongo_size, trigger="interval", hours=6)
-_mongo_scheduler.start()
+from SHUKLAMUSIC.utils.tasks import start_scheduler as _start_scheduler
+_start_scheduler(_mongo_scheduler)
 
 
 # ── /cleanmongo command ──────────────────────────────────────────────────────

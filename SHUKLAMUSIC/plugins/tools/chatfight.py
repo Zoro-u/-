@@ -830,8 +830,16 @@ def _start_auto_loop():
         asyncio.create_task(_auto_chatfight_loop())
 
 
-# Start the loop when this module is loaded
-asyncio.get_event_loop().call_soon(_start_auto_loop)
+# Start the loop when this module is loaded. ``spawn`` defers the coroutine
+# until an event loop exists, so importing this plugin can never crash.
+from SHUKLAMUSIC.utils.tasks import spawn as _spawn
+
+
+async def _boot_auto_loop():
+    _start_auto_loop()
+
+
+_spawn(_boot_auto_loop(), name="chatfight-auto")
 
 
 @app.on_message(filters.command(["chatfighton", "cfon"]) & filters.group & ~BANNED_USERS)

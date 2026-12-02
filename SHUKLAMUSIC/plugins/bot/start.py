@@ -1,4 +1,5 @@
 import asyncio
+from SHUKLAMUSIC.utils.tasks import spawn
 import os
 import random
 import re
@@ -92,7 +93,7 @@ async def _load_saved_bot_images():
         LOGGER(__name__).warning(f"[images] boot load failed: {e}")
 
 
-asyncio.create_task(_load_saved_bot_images())
+spawn(_load_saved_bot_images(), name="bot-images")
 
 
 def _extract_urls(text: str) -> list[str]:

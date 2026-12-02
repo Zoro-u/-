@@ -124,4 +124,6 @@ async def close_nightmode():
 scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
 scheduler.add_job(start_nightmode, trigger="cron", hour=23, minute=59)
 scheduler.add_job(close_nightmode, trigger="cron", hour=6, minute=1)
-scheduler.start()
+# Never raise at import time: start now, or queue until the bot loop is up.
+from SHUKLAMUSIC.utils.tasks import start_scheduler as _start_scheduler
+_start_scheduler(scheduler)
