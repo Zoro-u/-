@@ -50,6 +50,15 @@ async def start_keepalive():
 
 
 async def init():
+    if os.environ.get("PRIMARY_RUNNER", "0") != "1":
+        LOGGER("SHUKLAMUSIC").warning(
+            "Secondary/duplicate deployment detected (PRIMARY_RUNNER!=1). "
+            "Standing by in keep-alive mode so the primary server's STRING_SESSION is never duplicated (406 AUTH_KEY_DUPLICATED protection)."
+        )
+        await start_keepalive()
+        while True:
+            await asyncio.sleep(3600)
+
     if (
         not config.STRING1
         and not config.STRING2
