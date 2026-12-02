@@ -73,9 +73,12 @@ class Userbot(Client):
             client.name = me.mention
             client.username = me.username
         except Exception as exc:
+            detail = str(exc).strip()[:200]
             LOGGER(__name__).warning(
                 f"Assistant account {slot} failed to start "
-                f"({type(exc).__name__}); skipping this session."
+                f"({type(exc).__name__}: {detail}). "
+                "If this says AuthKeyUnregistered/Unauthorized, generate a new "
+                "STRING_SESSION from the assistant account."
             )
             try:
                 await client.stop()
@@ -118,6 +121,10 @@ class Userbot(Client):
         for slot, client, session in configured:
             if session:
                 await self._start_assistant(slot, client)
+            else:
+                LOGGER(__name__).info(
+                    f"Assistant slot {slot} is not configured (no session string)."
+                )
 
         if not assistants:
             LOGGER(__name__).warning(

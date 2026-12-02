@@ -26,6 +26,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from SHUKLAMUSIC import YouTube, app
 from SHUKLAMUSIC.misc import SUDOERS
 from SHUKLAMUSIC.utils.database import (
+    AssistantUnavailable,
     get_assistant,
     get_cmode,
     get_lang,
@@ -175,7 +176,23 @@ async def _play_wrapper_body(command, client, message):
             fplay = None
 
         if not await is_active_chat(chat_id):
-            userbot = await get_assistant(chat_id)
+            try:
+                userbot = await get_assistant(chat_id)
+            except AssistantUnavailable as error:
+                return await message.reply_text(
+                    "⚠️ <b>Assistant account online nahi hai</b>\n\n"
+                    f"{error}\n\n"
+                    "<b>Kaise theek karein:</b>\n"
+                    "1. Assistant account se session string banayein\n"
+                    "2. Hosting ke Variables/Secrets me <code>STRING_SESSION</code> add karein\n"
+                    "3. Bot restart karein"
+                )
+            if userbot is None:
+                return await message.reply_text(
+                    "⚠️ <b>Assistant account online nahi hai</b>\n\n"
+                    "Hosting ke Variables/Secrets me <code>STRING_SESSION</code> "
+                    "add karein aur bot restart karein."
+                )
             need_join = False
             try:
                 try:

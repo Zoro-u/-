@@ -331,6 +331,26 @@ async def init():
         )
 
     try:
+        from SHUKLAMUSIC.core.userbot import assistants as _assistants
+
+        LOGGER("SHUKLAMUSIC").info(
+            f"Assistants online: {len(_assistants)} ({_assistants or 'none'})."
+        )
+        if not _assistants:
+            LOGGER("SHUKLAMUSIC").error(
+                "No assistant session is online, so /play cannot stream. "
+                "Add a valid STRING_SESSION variable and restart."
+            )
+        try:
+            import runtime_state
+
+            runtime_state.update(assistants=len(_assistants))
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+    try:
         await SHUKLA.start()
     except Exception as error:
         LOGGER("SHUKLAMUSIC").warning(

@@ -61,6 +61,15 @@ async def get_assistant_number(chat_id: int) -> str:
     return assistant
 
 
+class AssistantUnavailable(RuntimeError):
+    """No assistant (STRING_SESSION) account is online.
+
+    ``random.choice(assistants)`` on an empty list raised
+    ``IndexError: Cannot choose from an empty sequence`` deep inside /play,
+    which told the user nothing. This explicit error is reported instead.
+    """
+
+
 async def get_client(assistant: int):
     if int(assistant) == 1:
         return userbot.one
@@ -90,6 +99,11 @@ async def set_assistant_new(chat_id, number):
 async def set_assistant(chat_id):
     from SHUKLAMUSIC.core.userbot import assistants
 
+    if not assistants:
+        raise AssistantUnavailable(
+            "Koi assistant account online nahi hai. STRING_SESSION secret "
+            "set karein (assistant account ka session string) aur bot restart karein."
+        )
     ran_assistant = random.choice(assistants)
     assistantdict[chat_id] = ran_assistant
     await assdb.update_one(
@@ -131,6 +145,11 @@ async def get_assistant(chat_id: int) -> str:
 async def set_calls_assistant(chat_id):
     from SHUKLAMUSIC.core.userbot import assistants
 
+    if not assistants:
+        raise AssistantUnavailable(
+            "Koi assistant account online nahi hai. STRING_SESSION secret "
+            "set karein (assistant account ka session string) aur bot restart karein."
+        )
     ran_assistant = random.choice(assistants)
     assistantdict[chat_id] = ran_assistant
     await assdb.update_one(

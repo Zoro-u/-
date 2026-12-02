@@ -128,7 +128,15 @@ def _clean_session(value: str | None) -> str | None:
     return re.sub(r"\s+", "", value) if value else None
 
 
-STRING1 = _clean_session(getenv("STRING_SESSION", None))
+# Accept the common spellings so a correctly pasted session is never ignored
+# just because the variable was named differently on the host.
+STRING1 = _clean_session(
+    getenv("STRING_SESSION")
+    or getenv("SESSION_STRING")
+    or getenv("STRING1")
+    or getenv("SESSION")
+    or None
+)
 STRING2 = _clean_session(getenv("STRING_SESSION2", None))
 STRING3 = _clean_session(getenv("STRING_SESSION3", None))
 STRING4 = _clean_session(getenv("STRING_SESSION4", None))
