@@ -5,7 +5,11 @@ thread, then runs the main Telegram bot in the foreground asyncio event loop.
 The health server is started before the bot so platforms that require an open
 port (Replit deployments, Heroku, Docker health checks) see the app as healthy
 while Telegram is still connecting.
+
+``/health`` returns the live bot state (online / starting / error + last error)
+so a running deployment can be diagnosed from the browser alone.
 """
+import json
 import os
 import runpy
 import sys
@@ -22,12 +26,32 @@ def _port() -> int:
     return 8080
 
 
+def _state():
+    try:
+        import runtime_state
+
+        return runtime_state.snapshot()
+    except Exception:
+        return {"status": "starting", "error": None}
+
+
 class HealthHandler(BaseHTTPRequestHandler):
+    def _payload(self):
+        data = _state()
+        data["status_http"] = "ok"
+        return json.dumps(data, default=str).encode()
+
     def do_GET(self):
+        body = self._payload()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"status":"ok","bot":"ROSUMI MUSIC BOT"}')
+        self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
 
     def log_message(self, *args):
         pass  # suppress access logs
@@ -47,6 +71,13 @@ def run_health_server():
 if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
+
+    try:
+        import runtime_state
+
+        runtime_state.update(pid=os.getpid())
     except Exception:
         pass
 

@@ -120,6 +120,14 @@ async def _notify_fatal(error):
 
 async def _start_bot_client():
     """Start the main bot, retrying transient Telegram/network failures."""
+    def _state(**kwargs):
+        try:
+            import runtime_state
+
+            runtime_state.update(**kwargs)
+        except Exception:
+            pass
+
     missing = [
         name
         for name, value in (
@@ -135,12 +143,14 @@ async def _start_bot_client():
             "(Tools -> Secrets) and restart the bot.",
             ", ".join(missing),
         )
+        _state(status="error", error=f"Missing secret(s): {', '.join(missing)}")
         return False
 
     last_error = None
     for attempt in range(1, 4):
         try:
             await app.start()
+            _state(status="online", error=None, attempts=attempt)
             return True
         except FloodWait as error:
             wait_seconds = int(getattr(error, "value", 0))
@@ -148,6 +158,11 @@ async def _start_bot_client():
             LOGGER("SHUKLAMUSIC").warning(
                 "Telegram temporarily rate-limited bot authentication "
                 f"(retry after about {wait_minutes} minutes); shutting down cleanly."
+            )
+            _state(
+                status="floodwait",
+                error=f"FloodWait {wait_seconds}s",
+                attempts=attempt,
             )
             return False
         except Exception as error:
@@ -158,15 +173,22 @@ async def _start_bot_client():
                     f"Bot authentication failed ({name}: {error}). "
                     "Check BOT_TOKEN / API_ID / API_HASH secrets."
                 )
+                _state(status="error", error=f"{name}: {error}", attempts=attempt)
                 return False
             LOGGER("SHUKLAMUSIC").warning(
                 f"Bot start attempt {attempt}/3 failed "
                 f"({name}: {error}); retrying in 5s..."
             )
+            _state(status="retrying", error=f"{name}: {error}", attempts=attempt)
             await asyncio.sleep(5)
     LOGGER("SHUKLAMUSIC").error(
         f"Bot could not start after 3 attempts: "
         f"{type(last_error).__name__}: {last_error}"
+    )
+    _state(
+        status="error",
+        error=f"{type(last_error).__name__}: {last_error}",
+        attempts=3,
     )
     return False
 
@@ -254,6 +276,17 @@ async def init():
                 "Owner ko plugin import error check karna hoga."
             )
 
+    # Safety net: if a private command handler crashes or hangs, still answer
+    # the user instead of leaving them with total silence.
+    try:
+        from SHUKLAMUSIC.utils.respond_guard import install as install_reply_guard
+        install_reply_guard(app)
+        LOGGER("SHUKLAMUSIC").info("Private-chat reply watchdog installed.")
+    except Exception as error:
+        LOGGER("SHUKLAMUSIC").warning(
+            f"Could not install reply watchdog: {type(error).__name__}: {error}"
+        )
+
     if not await _start_bot_client():
         # Non-zero exit so the hosting platform restarts the process instead of
         # leaving a "successfully finished" dead deployment.
@@ -262,6 +295,25 @@ async def init():
         )
 
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
+
+    try:
+        import runtime_state
+
+        runtime_state.update(
+            status="online",
+            handlers=sum(len(group) for group in app.dispatcher.groups.values()),
+        )
+    except Exception:
+        pass
+
+    # Send the "BOT STARTED" notice immediately after the client is live, before
+    # any optional voice-chat work that could hang or raise.
+    try:
+        await app.notify_started_once()
+    except Exception as error:
+        LOGGER("SHUKLAMUSIC").warning(
+            f"Startup notification failed: {type(error).__name__}: {error}"
+        )
 
     # Everything below is optional: a failure here must never stop the bot.
     try:
@@ -316,13 +368,6 @@ async def init():
         pass
 
     LOGGER("SHUKLAMUSIC").info("Bot fully started!")
-
-    try:
-        await app.notify_started_once()
-    except Exception as error:
-        LOGGER("SHUKLAMUSIC").warning(
-            f"Startup notification failed: {type(error).__name__}: {error}"
-        )
 
     await idle()
 
