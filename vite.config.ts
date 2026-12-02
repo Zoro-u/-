@@ -126,7 +126,7 @@ async function ensurePythonEnv(): Promise<string> {
       "bash",
       [
         "-c",
-        "python3 -m venv .venv && .venv/bin/pip install --quiet --upgrade pip && .venv/bin/pip install --quiet -r requirements.txt",
+        "rm -rf .venv && python3 -m venv --without-pip .venv && curl -sS https://bootstrap.pypa.io/get-pip.py | .venv/bin/python3 && .venv/bin/pip install --quiet -r requirements.txt",
       ],
       { cwd: __dirname }
     );

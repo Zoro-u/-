@@ -137,6 +137,12 @@ def PlayWrapper(command):
 
         if not await is_active_chat(chat_id):
             userbot = await get_assistant(chat_id)
+            if not userbot:
+                return await message.reply_text(
+                    "⚠️ <b>ᴀssɪsᴛᴀɴᴛ sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ / ᴅᴜᴘʟɪᴄᴀᴛᴇᴅ!</b>\n\n"
+                    "Assistant account ka <code>STRING_SESSION</code> Telegram ne invalidate kar diya hai (`AUTH_KEY_DUPLICATED`).\n"
+                    "Owner ya Sudo user <code>/addsession &lt;new_pyrogram_string_session&gt;</code> command bhej kar turant naya assistant session add kar sakte hain!"
+                )
             need_join = False
             try:
                 try:

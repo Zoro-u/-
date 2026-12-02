@@ -66,51 +66,59 @@ class Userbot(Client):
     async def start(self):
         LOGGER(__name__).info(f"Starting Assistants...")
         if config.STRING1:
-            await self.one.start()
             try:
-                await self.one.join_chat("DarkParadiseXNetwork")
-            except:
-                pass
-            assistants.append(1)
-            try:
-                # Warm up dialog cache so numeric LOGGER_ID peer is resolved
-                async for _ in self.one.get_dialogs(limit=50):
+                await self.one.start()
+                try:
+                    await self.one.join_chat("DarkParadiseXNetwork")
+                except:
                     pass
-            except Exception:
-                pass
-            try:
-                await self.one.send_message(config.LOGGER_ID, "✅ <b>Assistant Started &amp; Connected!</b>")
+                assistants.append(1)
+                try:
+                    # Warm up dialog cache so numeric LOGGER_ID peer is resolved
+                    async for _ in self.one.get_dialogs(limit=50):
+                        pass
+                except Exception:
+                    pass
+                try:
+                    await self.one.send_message(config.LOGGER_ID, "✅ <b>Assistant Started &amp; Connected!</b>")
+                except Exception as ex:
+                    LOGGER(__name__).warning(
+                        f"Assistant Account 1 could not send the startup message to LOGGER_ID ({ex}); "
+                        "continuing without the logger notification."
+                    )
+                self.one.id = self.one.me.id
+                self.one.name = self.one.me.mention
+                self.one.username = self.one.me.username
+                assistantids.append(self.one.id)
+                LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
             except Exception as ex:
-                LOGGER(__name__).warning(
-                    f"Assistant Account 1 could not send the startup message to LOGGER_ID ({ex}); "
-                    "continuing without the logger notification."
+                LOGGER(__name__).error(
+                    f"Assistant Account 1 failed to start ({type(ex).__name__}: {ex}); "
+                    "continuing bot startup without Assistant 1 (use /addsession or update STRING_SESSION if needed)."
                 )
-            self.one.id = self.one.me.id
-            self.one.name = self.one.me.mention
-            self.one.username = self.one.me.username
-            assistantids.append(self.one.id)
-            LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
 
         if config.STRING2:
-            await self.two.start()
             try:
-                await self.two.join_chat("DarkParadiseXNetwork")
-                await self.two.join_chat("DarkParadiseXNetwork")
-            except:
-                pass
-            assistants.append(2)
-            try:
-                await self.two.send_message(config.LOGGER_ID, "Assistant Started")
-            except:
-                LOGGER(__name__).warning(
-                    "Assistant Account 2 could not send the startup message to LOGGER_ID; "
-                    "continuing without the logger notification."
-                )
-            self.two.id = self.two.me.id
-            self.two.name = self.two.me.mention
-            self.two.username = self.two.me.username
-            assistantids.append(self.two.id)
-            LOGGER(__name__).info(f"Assistant Two Started as {self.two.name}")
+                await self.two.start()
+                try:
+                    await self.two.join_chat("DarkParadiseXNetwork")
+                except:
+                    pass
+                assistants.append(2)
+                try:
+                    await self.two.send_message(config.LOGGER_ID, "Assistant Started")
+                except:
+                    LOGGER(__name__).warning(
+                        "Assistant Account 2 could not send the startup message to LOGGER_ID; "
+                        "continuing without the logger notification."
+                    )
+                self.two.id = self.two.me.id
+                self.two.name = self.two.me.mention
+                self.two.username = self.two.me.username
+                assistantids.append(self.two.id)
+                LOGGER(__name__).info(f"Assistant Two Started as {self.two.name}")
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 2 failed to start: {ex}")
 
         if config.STRING3:
             await self.three.start()

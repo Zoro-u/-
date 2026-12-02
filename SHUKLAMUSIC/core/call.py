@@ -612,20 +612,24 @@ class Call(PyTgCalls):
 
     async def start(self):
         LOGGER(__name__).info("Starting PyTgCalls Client...\n")
-        if config.STRING1:
-            await self.one.start()
-        if config.STRING2:
-            await self.two.start()
-        if config.STRING3:
-            await self.three.start()
-        if config.STRING4:
-            await self.four.start()
-        if config.STRING5:
-            await self.five.start()
-        if config.STRING6:
-            await self.six.start()
-        if config.STRING7:
-            await self.seven.start()
+        for idx, (string, client) in enumerate(
+            [
+                (config.STRING1, self.one),
+                (config.STRING2, self.two),
+                (config.STRING3, self.three),
+                (config.STRING4, self.four),
+                (config.STRING5, self.five),
+                (config.STRING6, self.six),
+                (config.STRING7, self.seven),
+            ],
+            start=1,
+        ):
+            if not string:
+                continue
+            try:
+                await client.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"PyTgCalls client {idx} failed to start ({type(ex).__name__}: {ex})")
 
     async def decorators(self):
         for string, client in [
