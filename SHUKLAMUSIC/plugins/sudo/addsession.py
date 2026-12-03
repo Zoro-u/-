@@ -118,6 +118,7 @@ async def _start_dynamic_client(session_string: str, slot: int) -> tuple[bool, s
             SHUKLA.userbot1 = client
             SHUKLA.one = call_client
             config.STRING1 = session_string
+            assistants.append(1)
             _save_session_to_env(session_string)
 
         try:
@@ -483,13 +484,17 @@ async def restore_dynamic_sessions():
     count = 0
     async for doc in _sessions_col.find().sort("slot", 1):
         slot = doc["slot"]
-        session_string = doc.get("session", "")
+        session_string = (doc.get("session") or "").strip()
         if not session_string:
+            continue
+        # Skip if already loaded as primary Assistant 1 during userbot.start()
+        if 1 in assistants and session_string == str(config.STRING1 or "").strip():
+            SHUKLA.userbot1 = userbot.one
             continue
         ok, info = await _start_dynamic_client(session_string, slot)
         if ok:
             count += 1
-        else:
+        elif any(k in info.upper() for k in ("AUTH_KEY_UNREGISTERED", "AUTH_KEY_DUPLICATED", "SESSION_REVOKED", "USER_DEACTIVATED")):
             await _sessions_col.delete_one({"slot": slot})
     if count:
         from SHUKLAMUSIC.logging import LOGGER

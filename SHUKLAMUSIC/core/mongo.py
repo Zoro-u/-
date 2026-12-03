@@ -11,10 +11,37 @@
 #
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
+import json
+import os
 import time
 from motor.motor_asyncio import AsyncIOMotorClient
 from config import MONGO_DB_URI
 from ..logging import LOGGER
+
+_LOCAL_DB_PATH = os.path.join(os.getcwd(), "cache", "local_db.json")
+
+
+def _load_local_store() -> dict:
+    try:
+        if os.path.exists(_LOCAL_DB_PATH):
+            with open(_LOCAL_DB_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+    except Exception:
+        pass
+    return {}
+
+
+def _save_local_store(store: dict) -> None:
+    try:
+        os.makedirs(os.path.dirname(_LOCAL_DB_PATH), exist_ok=True)
+        tmp = _LOCAL_DB_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(store, f, ensure_ascii=False, default=str)
+        os.replace(tmp, _LOCAL_DB_PATH)
+    except Exception:
+        pass
 
 
 class _FallbackResult:
@@ -28,7 +55,10 @@ class _FallbackCursor:
     def __init__(self, docs):
         self._docs = list(docs)
 
-    def sort(self, *args, **kwargs):
+    def sort(self, key_or_list=None, direction=1, *args, **kwargs):
+        if isinstance(key_or_list, str):
+            rev = direction < 0
+            self._docs.sort(key=lambda d: (d.get(key_or_list) is not None, d.get(key_or_list)), reverse=rev)
         return self
 
     def limit(self, n):
@@ -61,22 +91,29 @@ def _matches(doc, flt):
                 return False
             if "$in" in v and val not in v["$in"]:
                 return False
+            if "$exists" in v and (k in doc) != bool(v["$exists"]):
+                return False
         elif doc.get(k) != v:
             return False
     return True
 
 
 class ResilientCollection:
-    def __init__(self, real_col, state):
+    def __init__(self, real_col, state, col_key: str):
         self._col = real_col
         self._state = state
-        self._mem = []
+        self._col_key = col_key
+        self._mem = list(self._state["store"].get(col_key, []))
         self._subcols = {}
+
+    def _persist(self):
+        self._state["store"][self._col_key] = self._mem
+        _save_local_store(self._state["store"])
 
     def __getitem__(self, name):
         if name not in self._subcols:
             sub_real = self._col[name] if self._col is not None else None
-            self._subcols[name] = ResilientCollection(sub_real, self._state)
+            self._subcols[name] = ResilientCollection(sub_real, self._state, f"{self._col_key}.{name}")
         return self._subcols[name]
 
     def __getattr__(self, name):
@@ -87,7 +124,6 @@ class ResilientCollection:
     def _should_try_remote(self):
         if self._col is None:
             return False
-        # If remote failed recently, skip waiting for timeout for 60s
         return (time.time() - self._state["last_fail"]) > 60.0
 
     def _mark_fail(self):
@@ -112,6 +148,7 @@ class ResilientCollection:
             except Exception:
                 self._mark_fail()
         self._mem.append(dict(document))
+        self._persist()
         return _FallbackResult()
 
     async def update_one(self, filter, update, upsert=False, *args, **kwargs):
@@ -134,6 +171,7 @@ class ResilientCollection:
                     for k, v in update["$pull"].items():
                         if k in doc and isinstance(doc[k], list) and v in doc[k]:
                             doc[k].remove(v)
+                self._persist()
                 return _FallbackResult(modified_count=1)
         if upsert:
             new_doc = dict(filter)
@@ -142,6 +180,7 @@ class ResilientCollection:
             if "$setOnInsert" in update:
                 new_doc.update(update["$setOnInsert"])
             self._mem.append(new_doc)
+            self._persist()
             return _FallbackResult(modified_count=1)
         return _FallbackResult()
 
@@ -154,6 +193,7 @@ class ResilientCollection:
         for i, doc in enumerate(self._mem):
             if _matches(doc, filter):
                 self._mem.pop(i)
+                self._persist()
                 return _FallbackResult(deleted_count=1)
         return _FallbackResult(deleted_count=0)
 
@@ -165,6 +205,8 @@ class ResilientCollection:
                 self._mark_fail()
         before = len(self._mem)
         self._mem = [d for d in self._mem if not _matches(d, filter)]
+        if len(self._mem) != before:
+            self._persist()
         return _FallbackResult(deleted_count=before - len(self._mem))
 
     async def count_documents(self, filter=None, *args, **kwargs):
@@ -194,9 +236,12 @@ class _ResilientCursor:
         self._on_fail = on_fail
         self._use_mem = False
 
-    def sort(self, *args, **kwargs):
+    def sort(self, key_or_list=None, direction=1, *args, **kwargs):
+        if isinstance(key_or_list, str):
+            rev = direction < 0
+            self._mem_docs.sort(key=lambda d: (d.get(key_or_list) is not None, d.get(key_or_list)), reverse=rev)
         try:
-            self._real = self._real.sort(*args, **kwargs)
+            self._real = self._real.sort(key_or_list, direction, *args, **kwargs)
         except Exception:
             self._use_mem = True
         return self
@@ -246,13 +291,13 @@ class _ResilientCursor:
 class ResilientDatabase:
     def __init__(self, real_db):
         self._db = real_db
-        self._state = {"last_fail": 0.0}
+        self._state = {"last_fail": 0.0, "store": _load_local_store()}
         self._cols = {}
 
     def __getattr__(self, name):
         if name not in self._cols:
             real_col = getattr(self._db, name) if self._db is not None else None
-            self._cols[name] = ResilientCollection(real_col, self._state)
+            self._cols[name] = ResilientCollection(real_col, self._state, name)
         return self._cols[name]
 
     def __getitem__(self, name):
@@ -265,5 +310,5 @@ try:
     mongodb = ResilientDatabase(_mongo_async_.Anon if _mongo_async_ is not None else None)
     LOGGER(__name__).info("Connected to your Mongo Database.")
 except Exception:
-    LOGGER(__name__).warning("Failed to initialize Mongo client; using in-memory fallback.")
+    LOGGER(__name__).warning("Failed to initialize Mongo client; using local persistent fallback.")
     mongodb = ResilientDatabase(None)

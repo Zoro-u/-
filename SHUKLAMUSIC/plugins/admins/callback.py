@@ -387,6 +387,17 @@ async def del_back_playlist(client, CallbackQuery, _):
                     push_history(chat_id, popped)
                     await auto_clean(popped)
                 if not check:
+                    try:
+                        from SHUKLAMUSIC.utils.database import get_autoplay, group_assistant
+                        if popped and await get_autoplay(chat_id):
+                            await CallbackQuery.edit_message_text(
+                                f"➻ sᴛʀᴇᴀᴍ sᴋɪᴩᴩᴇᴅ 🎄\n│ \n└ʙʏ : {mention} 🥀\n\n🔄 <i>Autoplay next song load kar raha hai...</i>"
+                            )
+                            assistant = await group_assistant(SHUKLA, chat_id)
+                            if await SHUKLA._autoplay_play(assistant, chat_id, popped):
+                                return
+                    except Exception:
+                        pass
                     await CallbackQuery.edit_message_text(
                         f"➻ sᴛʀᴇᴀᴍ sᴋɪᴩᴩᴇᴅ 🎄\n│ \n└ʙʏ : {mention} 🥀"
                     )

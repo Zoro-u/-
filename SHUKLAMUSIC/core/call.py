@@ -110,6 +110,7 @@ class Call(PyTgCalls):
         fine.  Retrying with a lower quality (and finally audio-only) keeps
         the song playing instead of failing outright.
         """
+        use_video = bool(video and quality != "audio")
         if quality == "audio":
             video_quality = getattr(types.VideoQuality, "HD_720p", None)
             video_flags = types.MediaStream.Flags.IGNORE
@@ -120,8 +121,8 @@ class Call(PyTgCalls):
                 getattr(types.VideoQuality, "HD_1080p", None),
             )
             video_flags = (
-                types.MediaStream.Flags.REQUIRED
-                if video
+                types.MediaStream.Flags.AUTO_DETECT
+                if use_video
                 else types.MediaStream.Flags.IGNORE
             )
         else:  # "fhd"
@@ -131,8 +132,8 @@ class Call(PyTgCalls):
                 getattr(types.VideoQuality, "HD_1080p", types.VideoQuality.HD_720p),
             )
             video_flags = (
-                types.MediaStream.Flags.REQUIRED
-                if video
+                types.MediaStream.Flags.AUTO_DETECT
+                if use_video
                 else types.MediaStream.Flags.IGNORE
             )
 
@@ -147,7 +148,11 @@ class Call(PyTgCalls):
             kwargs["audio_parameters"] = audio_quality
         if video_quality is not None:
             kwargs["video_parameters"] = video_quality
-        return types.MediaStream(**kwargs)
+        ms = types.MediaStream(**kwargs)
+        # py-tgcalls 2.2.0 stores `_media_path` internally rather than `media_path`
+        ms.media_path = source
+        ms._video_enabled = use_video
+        return ms
 
     @staticmethod
     def _validate_source(source: str) -> None:
@@ -176,7 +181,12 @@ class Call(PyTgCalls):
         chat_id: int,
         stream: types.MediaStream,
     ):
-        self._validate_source(getattr(stream, "media_path", None))
+        src = (
+            getattr(stream, "media_path", None)
+            or getattr(stream, "_media_path", None)
+            or getattr(stream, "_audio_path", None)
+        )
+        self._validate_source(src)
         try:
             await client.play(
                 chat_id=chat_id,
@@ -185,7 +195,10 @@ class Call(PyTgCalls):
             )
             try:
                 resolved_chat_id = await client.resolve_chat_id(chat_id)
-                has_video = getattr(stream, "camera", None) is not None
+                has_video = bool(
+                    getattr(stream, "_video_enabled", False)
+                    or getattr(stream, "camera", None) is not None
+                )
                 await client._app.set_call_status(
                     resolved_chat_id,
                     False,
@@ -201,11 +214,9 @@ class Call(PyTgCalls):
         except (ConnectionNotFound, TelegramServerError):
             raise
         except Exception:
-            # Log the real reason (with traceback) before the caller retries,
-            # otherwise every failure looks like a generic "Playback Error".
             LOGGER(__name__).exception(
                 f"[play] stream rejected for chat {chat_id} "
-                f"(source={getattr(stream, 'media_path', '?')})"
+                f"(source={src or '?'})"
             )
             raise
 
@@ -242,6 +253,10 @@ class Call(PyTgCalls):
                         f"(quality={quality}, attempt {attempt}/2) "
                         f"chat={chat_id}: {e}"
                     )
+                    try:
+                        await client.leave_call(chat_id, close=False)
+                    except Exception:
+                        pass
                     if attempt < 2:
                         await asyncio.sleep(attempt)
         return False
@@ -449,8 +464,6 @@ class Call(PyTgCalls):
         # ── Fallback ladder ────────────────────────────────────────────────
         # If 1080p video is rejected by ntgcalls/Telegram we still want the
         # song to play, so we walk down: FHD video -> HD video -> audio only.
-        # Previously all 3 retries used the *same* stream, so a deterministic
-        # failure always ended in "Playback Error".
         if video:
             ladder = [("fhd", True), ("hd", True), ("audio", False)]
         else:
@@ -472,7 +485,6 @@ class Call(PyTgCalls):
                     played_video = video_flag
                     break
                 except exceptions.NoActiveGroupCall:
-                    # Group call genuinely does not exist -> no point retrying.
                     raise AssistantErr(_["call_8"])
                 except exceptions.NoAudioSourceFound:
                     last_exc = "no_audio_source"
@@ -487,6 +499,10 @@ class Call(PyTgCalls):
                         f"[join_call] {type(e).__name__} for chat {chat_id} "
                         f"(quality={quality}, attempt {attempt}/2): {e}"
                     )
+                    try:
+                        await assistant.leave_call(chat_id, close=False)
+                    except Exception:
+                        pass
                     if attempt < 2:
                         await asyncio.sleep(attempt * 2)
                 except Exception as e:
@@ -495,6 +511,15 @@ class Call(PyTgCalls):
                         f"[join_call] {type(e).__name__} for chat {chat_id} "
                         f"(quality={quality}, attempt {attempt}/2): {e}"
                     )
+                    try:
+                        await assistant.leave_call(chat_id, close=False)
+                    except Exception:
+                        pass
+                    try:
+                        if hasattr(assistant, "_app") and assistant._app:
+                            await assistant._app.get_chat(chat_id)
+                    except Exception:
+                        pass
                     if attempt < 2:
                         await asyncio.sleep(attempt * 2)
             if played:
@@ -504,7 +529,6 @@ class Call(PyTgCalls):
                         f"(video={video_flag}) after a higher quality failed."
                     )
                 break
-            # Give Telegram a moment before trying a lower quality.
             await asyncio.sleep(1)
 
         if not played:
@@ -575,6 +599,7 @@ class Call(PyTgCalls):
                     f"[autoplay] could not start {new_vidid} on any quality"
                 )
                 return False
+            await music_on(chat_id)
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -655,38 +680,30 @@ class Call(PyTgCalls):
             # Nothing queued — never leave just because of a stray event.
             return
         try:
-            # Guard against premature StreamEnded: Telegram occasionally
-            # reports the stream as ended while the track is still playing.
-            # If we are far from the real end, resume from the last position
-            # instead of skipping / leaving the voice chat.
+            # Guard against premature StreamEnded at track startup (first 10s).
             if check and len(check) > 0 and loop == 0:
                 cur = check[0]
                 played_sec = int(cur.get("played", 0))
                 total_sec = int(cur.get("seconds", 0))
                 cur_file = str(cur.get("file", ""))
-                rec_count = int(cur.get("_recover_count", 0) or 0)
                 if (
-                    total_sec > 60
+                    total_sec > 30
+                    and played_sec < 10
+                    and not cur.get("_recovered")
                     and cur_file
                     and os.path.exists(cur_file)
-                    and rec_count < 3
-                    and played_sec < total_sec - 20
                 ):
-                    cur["_recover_count"] = rec_count + 1
+                    cur["_recovered"] = True
                     video_mode = str(cur.get("streamtype", "")) == "video"
-                    seek_arg = f"-ss {max(0, played_sec - 1)}" if played_sec > 2 else None
-                    if not await self._play_with_fallback(
+                    seek_arg = f"-ss {max(0, played_sec)}" if played_sec > 1 else None
+                    if await self._play_with_fallback(
                         client, chat_id, cur_file, video_mode, ffmpeg=seek_arg
                     ):
-                        LOGGER(__name__).warning(
-                            f"[change_stream] recovery failed for chat {chat_id}"
+                        LOGGER(__name__).info(
+                            f"[change_stream] Recovered early StreamEnded at "
+                            f"{played_sec}s/{total_sec}s for chat {chat_id}"
                         )
                         return
-                    LOGGER(__name__).info(
-                        f"[change_stream] Recovered premature StreamEnded at "
-                        f"{played_sec}s/{total_sec}s (attempt {rec_count + 1}) for chat {chat_id}"
-                    )
-                    return
             if loop == 0:
                 popped = check.pop(0)
             else:
@@ -698,9 +715,6 @@ class Call(PyTgCalls):
                 if await get_autoplay(chat_id) and popped:
                     if await self._autoplay_play(client, chat_id, popped):
                         return
-                    # Autoplay is ON → the assistant must NEVER leave the VC.
-                    # Keep it connected and retry in the background until a
-                    # track is found (or the user turns autoplay off).
                     LOGGER(__name__).warning(
                         f"[autoplay] no track found for chat {chat_id}; "
                         f"staying in VC and retrying in background"
@@ -711,7 +725,6 @@ class Call(PyTgCalls):
                 return await client.leave_call(chat_id, close=False)
         except Exception as _cs_err:
             LOGGER(__name__).warning(f"[change_stream] error for chat {chat_id}: {_cs_err}")
-            # With autoplay enabled the assistant must stay connected.
             try:
                 if await get_autoplay(chat_id):
                     return
@@ -773,6 +786,7 @@ class Call(PyTgCalls):
                     mystic,
                     videoid=True,
                     video=video,
+                    title=check[0].get("title"),
                 )
             except Exception:
                 return await mystic.edit_text(
@@ -873,18 +887,19 @@ class Call(PyTgCalls):
                 db[chat_id][0]["markup"] = "stream"
 
     async def ping(self):
+        from SHUKLAMUSIC.core.userbot import assistants
         clients = [
-            (config.STRING1, self.one),
-            (config.STRING2, self.two),
-            (config.STRING3, self.three),
-            (config.STRING4, self.four),
-            (config.STRING5, self.five),
-            (config.STRING6, self.six),
-            (config.STRING7, self.seven),
+            (1, self.one),
+            (2, self.two),
+            (3, self.three),
+            (4, self.four),
+            (5, self.five),
+            (6, self.six),
+            (7, self.seven),
         ]
         values = []
-        for session, client in clients:
-            if not session:
+        for idx, client in clients:
+            if idx not in assistants:
                 continue
             try:
                 values.append(float(await client.ping))
@@ -893,7 +908,11 @@ class Call(PyTgCalls):
         return str(round(sum(values) / len(values), 3)) if values else "0"
 
     async def start(self):
+        from SHUKLAMUSIC.core.userbot import assistants
         LOGGER(__name__).info("Starting PyTgCalls Client...\n")
+        if self.userbot1 is not userbot.one:
+            self.userbot1 = userbot.one
+            self.one = PyTgCalls(self.userbot1, cache_duration=100)
         for idx, (string, client) in enumerate(
             [
                 (config.STRING1, self.one),
@@ -906,7 +925,7 @@ class Call(PyTgCalls):
             ],
             start=1,
         ):
-            if not string:
+            if not string or idx not in assistants:
                 continue
             try:
                 await client.start()
@@ -914,26 +933,24 @@ class Call(PyTgCalls):
                 LOGGER(__name__).error(f"PyTgCalls client {idx} failed to start ({type(ex).__name__}: {ex})")
 
     async def decorators(self):
-        for string, client in [
-            (config.STRING1, self.one),
-            (config.STRING2, self.two),
-            (config.STRING3, self.three),
-            (config.STRING4, self.four),
-            (config.STRING5, self.five),
-            (config.STRING6, self.six),
-            (config.STRING7, self.seven),
-        ]:
-            if not string:
+        from SHUKLAMUSIC.core.userbot import assistants
+        for idx, (string, client) in enumerate(
+            [
+                (config.STRING1, self.one),
+                (config.STRING2, self.two),
+                (config.STRING3, self.three),
+                (config.STRING4, self.four),
+                (config.STRING5, self.five),
+                (config.STRING6, self.six),
+                (config.STRING7, self.seven),
+            ],
+            start=1,
+        ):
+            if not string or idx not in assistants:
                 continue
             @client.on_update()
             async def _update_handler(_, update: types.Update, _client=client):
                 if isinstance(update, types.StreamEnded):
-                    # A video track can end/report independently while the
-                    # audio track is still playing. Treating that event as a
-                    # full stream end makes VPlay leave the VC (often before
-                    # the queue item has even been written). Audio is the
-                    # authoritative end event because every music stream
-                    # requires an audio track.
                     stream_type = getattr(update, "stream_type", None)
                     if stream_type in (None, types.StreamEnded.Type.AUDIO):
                         await self.change_stream(_client, update.chat_id)

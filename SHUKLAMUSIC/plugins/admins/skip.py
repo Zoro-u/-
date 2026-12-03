@@ -83,6 +83,14 @@ async def skip(cli, message: Message, _, chat_id):
                 push_history(chat_id, popped)
                 await auto_clean(popped)
             if not check:
+                try:
+                    from SHUKLAMUSIC.utils.database import get_autoplay, group_assistant
+                    if popped and await get_autoplay(chat_id):
+                        assistant = await group_assistant(SHUKLA, chat_id)
+                        if await SHUKLA._autoplay_play(assistant, chat_id, popped):
+                            return
+                except Exception:
+                    pass
                 await message.reply_text(
                     text=_["admin_6"].format(
                         message.from_user.mention, message.chat.title

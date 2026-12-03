@@ -70,39 +70,74 @@ class Userbot(Client):
             in_memory=True,
         )
 
+    async def _on_assistant_one_started(self):
+        try:
+            await self.one.join_chat("DarkParadiseXNetwork")
+        except Exception:
+            pass
+        if 1 not in assistants:
+            assistants.append(1)
+        try:
+            async for _ in self.one.get_dialogs(limit=50):
+                pass
+        except Exception:
+            pass
+        try:
+            await self.one.send_message(config.LOGGER_ID, "✅ <b>Assistant Started &amp; Connected!</b>")
+        except Exception as ex:
+            LOGGER(__name__).warning(
+                f"Assistant Account 1 could not send the startup message to LOGGER_ID ({ex}); "
+                "continuing without the logger notification."
+            )
+        self.one.id = self.one.me.id
+        self.one.name = self.one.me.mention
+        self.one.username = self.one.me.username
+        if self.one.id not in assistantids:
+            assistantids.append(self.one.id)
+        LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
+
     async def start(self):
         LOGGER(__name__).info(f"Starting Assistants...")
         if config.STRING1:
             try:
                 await self.one.start()
-                try:
-                    await self.one.join_chat("DarkParadiseXNetwork")
-                except:
-                    pass
-                assistants.append(1)
-                try:
-                    # Warm up dialog cache so numeric LOGGER_ID peer is resolved
-                    async for _ in self.one.get_dialogs(limit=50):
-                        pass
-                except Exception:
-                    pass
-                try:
-                    await self.one.send_message(config.LOGGER_ID, "✅ <b>Assistant Started &amp; Connected!</b>")
-                except Exception as ex:
-                    LOGGER(__name__).warning(
-                        f"Assistant Account 1 could not send the startup message to LOGGER_ID ({ex}); "
-                        "continuing without the logger notification."
-                    )
-                self.one.id = self.one.me.id
-                self.one.name = self.one.me.mention
-                self.one.username = self.one.me.username
-                assistantids.append(self.one.id)
-                LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
+                await self._on_assistant_one_started()
             except Exception as ex:
                 LOGGER(__name__).error(
-                    f"Assistant Account 1 failed to start ({type(ex).__name__}: {ex}); "
-                    "continuing bot startup without Assistant 1 (use /addsession or update STRING_SESSION if needed)."
+                    f"Assistant Account 1 failed to start with config.STRING1 ({type(ex).__name__}: {ex}); "
+                    "checking database for a newer dynamic session..."
                 )
+                recovered = False
+                try:
+                    from SHUKLAMUSIC.core.mongo import mongodb
+                    async for doc in mongodb.dynamic_sessions.find().sort("slot", -1):
+                        dyn_sess = (doc.get("session") or "").strip()
+                        if not dyn_sess or dyn_sess == str(config.STRING1).strip():
+                            continue
+                        try:
+                            self.one = Client(
+                                name="SHUKLAAss1",
+                                api_id=config.API_ID,
+                                api_hash=config.API_HASH,
+                                session_string=dyn_sess,
+                                in_memory=True,
+                            )
+                            await self.one.start()
+                            config.STRING1 = dyn_sess
+                            await self._on_assistant_one_started()
+                            LOGGER(__name__).info(
+                                f"Recovered Assistant 1 automatically from dynamic session slot #{doc.get('slot')}"
+                            )
+                            recovered = True
+                            break
+                        except Exception:
+                            continue
+                except Exception:
+                    pass
+                if not recovered:
+                    LOGGER(__name__).error(
+                        "Continuing bot startup without Assistant 1 (use /gensession or /addsession in bot DM to connect a new assistant in 10 seconds)."
+                    )
 
         if config.STRING2:
             try:

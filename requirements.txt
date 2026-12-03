@@ -8,6 +8,7 @@ certifi
 cloudscraper
 colorama
 cryptography
+curl_cffi
 dnspython
 edge-tts
 emoji

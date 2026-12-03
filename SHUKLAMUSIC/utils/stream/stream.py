@@ -19,7 +19,7 @@ import config
 from SHUKLAMUSIC import Carbon, YouTube, app
 from SHUKLAMUSIC.core.call import SHUKLA
 from SHUKLAMUSIC.misc import db
-from SHUKLAMUSIC.utils.database import add_active_video_chat, is_active_chat
+from SHUKLAMUSIC.utils.database import add_active_video_chat, add_autoplay_history, is_active_chat
 from SHUKLAMUSIC.utils.exceptions import AssistantErr
 from SHUKLAMUSIC.utils.inline import aq_markup, close_markup, stream_markup
 from SHUKLAMUSIC.utils.pastebin import SHUKLABin
@@ -77,6 +77,10 @@ async def stream(
                     user_id,
                     "video" if video else "audio",
                 )
+                try:
+                    await add_autoplay_history(chat_id, vidid, title)
+                except Exception:
+                    pass
                 position = len(db.get(chat_id)) - 1
                 count += 1
                 msg += f"{count}. {title[:70]}\n"
@@ -112,6 +116,10 @@ async def stream(
                     "video" if video else "audio",
                     forceplay=forceplay,
                 )
+                try:
+                    await add_autoplay_history(chat_id, vidid, title)
+                except Exception:
+                    pass
                 img = await get_thumb(vidid)
                 button = stream_markup(_, chat_id, vidid)
                 run = await app.send_photo(
@@ -161,6 +169,10 @@ async def stream(
             raise AssistantErr(_["play_14"])
         if not file_path:
             raise AssistantErr(_["play_14"])
+        try:
+            await add_autoplay_history(chat_id, vidid, title)
+        except Exception:
+            pass
         if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
