@@ -51,7 +51,12 @@ def git():
     except Exception:
         pass
     try:
-        repo = Repo()
-        LOGGER(__name__).info(f"Git Client Found [VPS DEPLOYER]")
-    except Exception as ex:
-        LOGGER(__name__).info(f"Git repo check skipped ({type(ex).__name__})")
+        repo = Repo(search_parent_directories=True)
+        try:
+            commit = repo.head.commit.hexsha[:7]
+            LOGGER(__name__).info(f"Git Client Found [VPS DEPLOYER] commit {commit}")
+        except Exception:
+            LOGGER(__name__).info("Git Client Found [VPS DEPLOYER]")
+    except (InvalidGitRepositoryError, Exception) as ex:
+        # Not a git checkout (e.g. Docker image / zip deploy) — harmless.
+        LOGGER(__name__).debug(f"Git repo check skipped ({type(ex).__name__})")
