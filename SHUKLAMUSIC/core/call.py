@@ -43,6 +43,7 @@ from SHUKLAMUSIC.utils.database import (
     add_autoplay_history,
     get_autoplay,
     get_autoplay_history,
+    get_autoplay_titles,
     get_lang,
     get_loop,
     group_assistant,
@@ -102,7 +103,9 @@ class Call(PyTgCalls):
         return types.MediaStream(
             media_path=source,
             audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.HD_720p,
+            video_parameters=getattr(
+                types.VideoQuality, "FHD_1080p", types.VideoQuality.HD_720p
+            ),
             audio_flags=types.MediaStream.Flags.REQUIRED,
             video_flags=(
                 types.MediaStream.Flags.REQUIRED
@@ -354,31 +357,155 @@ class Call(PyTgCalls):
         autoend.pop(chat_id, None)
         counter.pop(chat_id, None)
 
+    async def _autoplay_play(self, client: PyTgCalls, chat_id: int, popped: dict) -> bool:
+        """Find + download + start one related track. Returns True on success."""
+        try:
+            last_title = popped.get("title", "")
+            last_vidid = popped.get("vidid", "")
+            original_chat_id = popped.get("chat_id", chat_id)
+            language_ap = await get_lang(chat_id)
+            _ap = get_string(language_ap)
+            played_ids = await get_autoplay_history(chat_id)
+            played_titles = await get_autoplay_titles(chat_id)
+
+            details, new_vidid = await YouTube.related_track(
+                last_vidid,
+                played_ids=played_ids,
+                title=last_title,
+                played_titles=played_titles,
+            )
+            if not details or not new_vidid:
+                return False
+            if new_vidid == last_vidid or new_vidid in played_ids:
+                return False
+
+            from SHUKLAMUSIC.utils.stream.queue import put_queue
+
+            # Inherit video/audio mode from the song that just ended
+            autoplay_video = popped.get("streamtype", "audio") == "video"
+            file_path, direct = await YouTube.download(
+                new_vidid,
+                None,
+                videoid=True,
+                video=autoplay_video,
+                title=details.get("title"),
+            )
+            if not file_path:
+                LOGGER(__name__).warning(f"[autoplay] download failed for {new_vidid}")
+                return False
+
+            # Record history only after a successful download
+            await add_autoplay_history(chat_id, last_vidid, last_title)
+            await add_autoplay_history(chat_id, new_vidid, details.get("title"))
+
+            db[chat_id] = []
+            ap_stream = self._build_stream(file_path, video=autoplay_video)
+            await self._play_on_assistant(client, chat_id, ap_stream)
+            await put_queue(
+                chat_id,
+                original_chat_id,
+                file_path if direct else f"vid_{new_vidid}",
+                details["title"],
+                details["duration_min"],
+                "\u2764\ufe0f\u200d\ud83d\udd25 \u1d00\u1d1c\u1d1b\u1d0f\u1d18\u029f\u1d00\u028f",
+                new_vidid,
+                0,
+                "video" if autoplay_video else "audio",
+            )
+            img = await gen_thumb(new_vidid)
+            ap_button = stream_markup_timer(
+                _ap, chat_id, "0:00", details["duration_min"],
+                videoid=new_vidid, autoplay=True,
+            )
+            ap_title = details["title"].title()
+            run = await app.send_photo(
+                original_chat_id,
+                photo=img,
+                has_spoiler=True,
+                caption=_ap["stream_1"].format(
+                    f"https://t.me/{app.username}?start=info_{new_vidid}",
+                    ap_title[:23],
+                    details["duration_min"],
+                    "\u2764\ufe0f\u200d\ud83d\udd25 \u1d00\u1d1c\u1d1b\u1d0f\u1d18\u029f\u1d00\u028f",
+                ),
+                reply_markup=InlineKeyboardMarkup(ap_button),
+            )
+            if db.get(chat_id) and len(db[chat_id]) > 0:
+                db[chat_id][0]["mystic"] = run
+                db[chat_id][0]["markup"] = "stream"
+                try:
+                    push_history(chat_id, dict(db[chat_id][0]))
+                except Exception:
+                    pass
+            LOGGER(__name__).info(f"[autoplay] now playing '{ap_title}' in chat {chat_id}")
+            return True
+        except Exception as _ap_err:
+            LOGGER(__name__).warning(f"[autoplay] failed for chat {chat_id}: {_ap_err}")
+            return False
+
+    async def _autoplay_retry(self, client: PyTgCalls, chat_id: int, popped: dict):
+        """Keep trying to find the next song while staying in the voice chat."""
+        try:
+            from SHUKLAMUSIC.utils.database import is_active_chat
+        except Exception:
+            is_active_chat = None
+        for attempt in range(1, 41):   # ~10 minutes of retries
+            await asyncio.sleep(15)
+            try:
+                if not await get_autoplay(chat_id):
+                    # Autoplay turned off and queue is empty → normal leave.
+                    if not db.get(chat_id):
+                        await _clear_(chat_id)
+                        await client.leave_call(chat_id, close=False)
+                    return
+                if is_active_chat is not None and not await is_active_chat(chat_id):
+                    return
+                if db.get(chat_id):
+                    return  # user queued something manually
+                if await self._autoplay_play(client, chat_id, popped):
+                    return
+                LOGGER(__name__).info(
+                    f"[autoplay] retry {attempt}/40 for chat {chat_id} failed; staying in VC"
+                )
+            except Exception as exc:
+                LOGGER(__name__).warning(f"[autoplay] retry loop error for {chat_id}: {exc}")
+        LOGGER(__name__).warning(
+            f"[autoplay] gave up finding a track for chat {chat_id}, but staying in VC"
+        )
+
     async def change_stream(self, client: PyTgCalls, chat_id: int):
         check = db.get(chat_id)
         popped = None
         loop = await get_loop(chat_id)
+        if not check:
+            # Nothing queued — never leave just because of a stray event.
+            return
         try:
-            # Guard against premature StreamEnded within first 15s of a full track
+            # Guard against premature StreamEnded: Telegram occasionally
+            # reports the stream as ended while the track is still playing.
+            # If we are far from the real end, resume from the last position
+            # instead of skipping / leaving the voice chat.
             if check and len(check) > 0 and loop == 0:
                 cur = check[0]
                 played_sec = int(cur.get("played", 0))
                 total_sec = int(cur.get("seconds", 0))
                 cur_file = str(cur.get("file", ""))
+                rec_count = int(cur.get("_recover_count", 0) or 0)
                 if (
-                    total_sec > 30
-                    and played_sec < 15
-                    and not cur.get("_recovered")
+                    total_sec > 60
                     and cur_file
                     and os.path.exists(cur_file)
+                    and rec_count < 3
+                    and played_sec < total_sec - 20
                 ):
-                    cur["_recovered"] = True
+                    cur["_recover_count"] = rec_count + 1
                     video_mode = str(cur.get("streamtype", "")) == "video"
-                    seek_arg = f"-ss {max(0, played_sec)}" if played_sec > 2 else None
+                    seek_arg = f"-ss {max(0, played_sec - 1)}" if played_sec > 2 else None
                     rec_stream = self._build_stream(cur_file, video=video_mode, ffmpeg=seek_arg)
                     await self._play_on_assistant(client, chat_id, rec_stream)
                     LOGGER(__name__).info(
-                        f"[change_stream] Recovered premature StreamEnded at {played_sec}s/{total_sec}s for chat {chat_id}"
+                        f"[change_stream] Recovered premature StreamEnded at "
+                        f"{played_sec}s/{total_sec}s (attempt {rec_count + 1}) for chat {chat_id}"
                     )
                     return
             if loop == 0:
@@ -390,81 +517,27 @@ class Call(PyTgCalls):
             if not check:
                 # ── Autoplay: queue a related track instead of leaving ──
                 if await get_autoplay(chat_id) and popped:
-                    try:
-                        last_title = popped.get("title", "")
-                        last_vidid = popped.get("vidid", "")
-                        original_chat_id = popped.get("chat_id", chat_id)
-                        language_ap = await get_lang(chat_id)
-                        _ap = get_string(language_ap)
-                        played_ids = await get_autoplay_history(chat_id)
-                        # Prefer related songs via YouTube Data API / VideosSearch; fall back to title search
-                        details, new_vidid = await YouTube.related_track(
-                            last_vidid, played_ids=played_ids, title=last_title
-                        )
-                        if not details and last_title:
-                            details, new_vidid = await YouTube.track(last_title)
-                        if details and new_vidid and new_vidid != last_vidid and new_vidid not in played_ids:
-                            from SHUKLAMUSIC.utils.stream.queue import put_queue
-                            # Inherit video/audio mode from the song that just ended
-                            autoplay_video = popped.get("streamtype", "audio") == "video"
-                            # Download BEFORE clearing queue to avoid losing state on failure
-                            file_path, direct = await YouTube.download(
-                                new_vidid,
-                                None,
-                                videoid=True,
-                                video=autoplay_video,
-                                title=details.get("title"),
-                            )
-                            if not file_path:
-                                raise ValueError("Autoplay download returned None")
-                            # Record history only after successful download
-                            await add_autoplay_history(chat_id, last_vidid)
-                            await add_autoplay_history(chat_id, new_vidid)
-                            db[chat_id] = []
-                            ap_stream = self._build_stream(file_path, video=autoplay_video)
-                            await self._play_on_assistant(client, chat_id, ap_stream)
-                            await put_queue(
-                                chat_id,
-                                original_chat_id,
-                                file_path if direct else f"vid_{new_vidid}",
-                                details["title"],
-                                details["duration_min"],
-                                "❤️‍🔥 ᴀᴜᴛᴏᴘʟᴀʏ",
-                                new_vidid,
-                                0,
-                                "video" if autoplay_video else "audio",
-                            )
-                            img = await gen_thumb(new_vidid)
-                            ap_button = stream_markup_timer(_ap, chat_id, "0:00", details["duration_min"], videoid=new_vidid, autoplay=True)
-                            ap_title = details["title"].title()
-                            run = await app.send_photo(
-                                original_chat_id,
-                                photo=img,
-                                has_spoiler=True,
-                                caption=_ap["stream_1"].format(
-                                    f"https://t.me/{app.username}?start=info_{new_vidid}",
-                                    ap_title[:23],
-                                    details["duration_min"],
-                                    "❤️‍🔥 ᴀᴜᴛᴏᴘʟᴀʏ",
-                                ),
-                                reply_markup=InlineKeyboardMarkup(ap_button),
-                            )
-                            # Guard against race: put_queue must have populated db
-                            if db.get(chat_id) and len(db[chat_id]) > 0:
-                                db[chat_id][0]["mystic"] = run
-                                db[chat_id][0]["markup"] = "stream"
-                                # Push to history so ⏮ Back works after autoplay
-                                try:
-                                    push_history(chat_id, dict(db[chat_id][0]))
-                                except Exception:
-                                    pass
-                            return
-                    except Exception as _ap_err:
-                        LOGGER(__name__).warning(f"[autoplay] failed for chat {chat_id}: {_ap_err}")
-                        # autoplay failed → fall through and leave normally
+                    if await self._autoplay_play(client, chat_id, popped):
+                        return
+                    # Autoplay is ON → the assistant must NEVER leave the VC.
+                    # Keep it connected and retry in the background until a
+                    # track is found (or the user turns autoplay off).
+                    LOGGER(__name__).warning(
+                        f"[autoplay] no track found for chat {chat_id}; "
+                        f"staying in VC and retrying in background"
+                    )
+                    asyncio.create_task(self._autoplay_retry(client, chat_id, popped))
+                    return
                 await _clear_(chat_id)
                 return await client.leave_call(chat_id, close=False)
-        except Exception:
+        except Exception as _cs_err:
+            LOGGER(__name__).warning(f"[change_stream] error for chat {chat_id}: {_cs_err}")
+            # With autoplay enabled the assistant must stay connected.
+            try:
+                if await get_autoplay(chat_id):
+                    return
+            except Exception:
+                pass
             try:
                 await _clear_(chat_id)
                 return await client.leave_call(chat_id, close=False)
@@ -688,7 +761,8 @@ class Call(PyTgCalls):
                     # the queue item has even been written). Audio is the
                     # authoritative end event because every music stream
                     # requires an audio track.
-                    if update.stream_type == types.StreamEnded.Type.AUDIO:
+                    stream_type = getattr(update, "stream_type", None)
+                    if stream_type in (None, types.StreamEnded.Type.AUDIO):
                         await self.change_stream(_client, update.chat_id)
                 elif isinstance(update, types.ChatUpdate):
                     if update.status in [

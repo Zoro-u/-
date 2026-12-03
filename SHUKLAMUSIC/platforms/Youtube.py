@@ -8,6 +8,7 @@
 import asyncio
 import logging
 import os
+import random
 import re
 from typing import Union
 from urllib.parse import parse_qs, urlparse
@@ -419,6 +420,69 @@ def _clean_search_title(raw_title: str) -> str:
     return cleaned or (raw_title or "").strip()
 
 
+# Words that do not help identify a song (technical / upload noise)
+_TITLE_NOISE = {
+    "official", "video", "lyrical", "lyrics", "lyric", "audio", "full",
+    "song", "hd", "4k", "8k", "remastered", "version", "remix", "music",
+    "new", "latest", "status", "whatsapp", "slowed", "reverb", "cover",
+    "karaoke", "from", "movie", "film", "feat", "ft", "featuring", "with",
+    "the", "a", "an", "and", "of", "in", "on", "by", "prod", "visualizer",
+}
+
+
+def normalize_title_key(title: str) -> str:
+    """Normalize a song title so different uploads of the same song collide."""
+    t = (title or "").lower()
+    t = re.sub(r"\(.*?\)|\[.*?\]|\{.*?\}", " ", t)
+    t = re.sub(r"[^a-z0-9\s]", " ", t)
+    words = [w for w in t.split() if len(w) >= 2 and w not in _TITLE_NOISE]
+    return " ".join(words)
+
+
+def _title_tokens(title: str) -> set:
+    return set(normalize_title_key(title).split())
+
+
+def _same_song(a: str, b: str) -> bool:
+    """True when two titles almost certainly refer to the same song."""
+    ka, kb = normalize_title_key(a), normalize_title_key(b)
+    if not ka or not kb:
+        return False
+    if ka == kb:
+        return True
+    ta, tb = set(ka.split()), set(kb.split())
+    if not ta or not tb:
+        return False
+    inter = len(ta & tb)
+    union = len(ta | tb)
+    if union and inter / union >= 0.62:
+        return True
+    if len(ta) >= 2 and ta.issubset(tb):
+        return True
+    if len(tb) >= 2 and tb.issubset(ta):
+        return True
+    # Single-word titles ("Kesariya", "Heeriye") vs longer upload titles.
+    # Allow small spelling differences (Raataan / Rataan).
+    if len(ta) == 1 or len(tb) == 1:
+        import difflib
+        only_a = next(iter(ta)) if len(ta) == 1 else ""
+        only_b = next(iter(tb)) if len(tb) == 1 else ""
+        if only_a and len(only_a) >= 4:
+            if only_a in tb or any(
+                difflib.SequenceMatcher(None, only_a, w).ratio() >= 0.82 for w in tb
+            ):
+                return True
+        if only_b and len(only_b) >= 4:
+            if only_b in ta or any(
+                difflib.SequenceMatcher(None, only_b, w).ratio() >= 0.82 for w in ta
+            ):
+                return True
+    la, lb = ka.split(), kb.split()
+    if len(la) >= 3 and len(lb) >= 3 and la[:3] == lb[:3]:
+        return True
+    return False
+
+
 async def _resolve_track_title(video_id: str, title_hint: str = None) -> str:
     if title_hint and len(str(title_hint).strip()) > 2:
         return str(title_hint).strip()
@@ -625,7 +689,10 @@ async def _download_video_from_bilibili_hd(title: str, target_path: str) -> bool
 
             scored.sort(key=lambda x: x[0], reverse=True)
             for score, bvid, matched_title in scored[:3]:
-                if score < 2:
+                # Require a confident match: at least two title words, or an
+                # explicit same-song title match. Prevents random/unrelated
+                # videos (wrong scenes) from being used for a song.
+                if score < 6 and not _same_song(matched_title, clean):
                     continue
                 # 3. Resolve cid
                 async with session.get(
@@ -763,7 +830,9 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
             candidates.append((score, vurl, item.get("title") or query_str))
 
         candidates.sort(key=lambda x: x[0], reverse=True)
-        for _, vurl, matched_t in candidates[:2]:
+        for score, vurl, matched_t in candidates[:2]:
+            if score < 6 and not _same_song(matched_t, clean):
+                continue
             dm_args = [
                 sys.executable, "-m", "yt_dlp",
                 "-f", "best[height<=720][ext=mp4]/best[ext=mp4]/best",
@@ -925,7 +994,118 @@ async def download_song(link: str, title_hint: str = None) -> str:
     return result
 
 
+async def _probe_video(path: str):
+    """Return (width, height, duration_seconds) for a media file, or None."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height:format=duration",
+            "-of", "json", path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+        data = _json.loads(out.decode() or "{}")
+        streams = data.get("streams") or []
+        if not streams:
+            return None
+        w = int(streams[0].get("width") or 0)
+        h = int(streams[0].get("height") or 0)
+        dur = float((data.get("format") or {}).get("duration") or 0)
+        return w, h, dur
+    except Exception:
+        return None
+
+
+async def _is_real_video(path: str, min_height: int = 480) -> bool:
+    info = await _probe_video(path)
+    if not info:
+        return False
+    w, h, dur = info
+    return w >= 640 and h >= min_height and dur >= 20
+
+
+async def _ytdlp_download_hd(
+    video_id: str,
+    target_path: str,
+    cookies: str = None,
+    timeout: int = 180,
+) -> bool:
+    """Download a real HD (up to 1080p) YouTube video with audio, merged to MP4."""
+    tmp = target_path + ".ytdl"
+    yt_url = f"https://www.youtube.com/watch?v={video_id}"
+    args = [
+        sys.executable, "-m", "yt_dlp",
+        "--js-runtimes", "node",
+        # Prefer real HD video + audio; fall back progressively.
+        "-f",
+        "bestvideo[height<=1080][vcodec^=avc1]+bestaudio[ext=m4a]/"
+        "bestvideo[height<=1080][vcodec^=avc1]+bestaudio/"
+        "bestvideo[height<=1080]+bestaudio/"
+        "best[height<=1080][ext=mp4]/best[ext=mp4]/best",
+        "--merge-output-format", "mp4",
+        "--concurrent-fragments", "16",
+        "--no-playlist",
+        "--no-check-certificate",
+        "--geo-bypass",
+        "--retries", "5",
+        "--fragment-retries", "5",
+        "--socket-timeout", "20",
+        "--extractor-args",
+        "youtube:player_client=tv_embedded,mweb,android,ios,web_safari",
+        "-o", tmp,
+        yt_url,
+    ]
+    if cookies:
+        args[args.index("-o"):args.index("-o")] = ["--cookies", cookies]
+    proc = None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *args,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            _, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
+            _LOGGER.warning(f"[download_video] yt-dlp timed out for {video_id}")
+            return False
+        for candidate in [tmp, tmp + ".mp4"] + _glob.glob(tmp + "*"):
+            if os.path.exists(candidate) and os.path.getsize(candidate) > 100_000:
+                if await _is_real_video(candidate, min_height=360):
+                    os.replace(candidate, target_path)
+                    return True
+        if err:
+            tail = err.decode(errors="ignore").strip().splitlines()[-3:]
+            _LOGGER.warning(f"[download_video] yt-dlp failed for {video_id}: {' | '.join(tail)}")
+        return False
+    except Exception as exc:
+        _LOGGER.warning(f"[download_video] yt-dlp error for {video_id}: {exc}")
+        return False
+    finally:
+        for f in _glob.glob(tmp + "*"):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+
+
 async def download_video(link: str, title_hint: str = None) -> str:
+    """Download a *real* HD music video (never a slideshow of random scenes).
+
+    Order of preference:
+      1. Configured downloader API (if any)
+      2. Direct YouTube yt-dlp (up to 1080p, real video + audio)
+      3. Bilibili 720p (only when the title matches strongly)
+      4. Dailymotion 720p (only when the title matches strongly)
+      5. Smooth 1080p still-image video built from the official thumbnail
+         (last resort so playback never fails)
+    """
     video_id = _download_video_id(link)
     if not video_id or len(video_id) < 3:
         return None
@@ -933,19 +1113,24 @@ async def download_video(link: str, title_hint: str = None) -> str:
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp4")
     if os.path.exists(file_path) and os.path.getsize(file_path) > 100_000:
-        return file_path
+        # Reject a previously cached low-quality / broken file
+        if await _is_real_video(file_path, min_height=360):
+            return file_path
+        try:
+            os.remove(file_path)
+        except Exception:
+            pass
 
-    yt_url = f"https://www.youtube.com/watch?v={video_id}"
     downloaded = False
 
-    # ── 1. Try ShrutiAPI when explicitly configured ──
+    # ── 1. Configured downloader API ────────────────────────────────────
     if API_KEY:
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
                     f"{API_URL}/download",
                     params={"url": video_id, "type": "video", "api_key": API_KEY},
-                    timeout=aiohttp.ClientTimeout(total=15),
+                    timeout=aiohttp.ClientTimeout(total=30),
                 ) as resp:
                     if resp.status == 200:
                         content_type = resp.content_type or ""
@@ -956,100 +1141,77 @@ async def download_video(link: str, title_hint: str = None) -> str:
                                     f.write(chunk)
                             if os.path.exists(tmp_dl) and os.path.getsize(tmp_dl) > 100_000:
                                 os.replace(tmp_dl, file_path)
-                                downloaded = True
-                            elif os.path.exists(tmp_dl):
+                                downloaded = await _is_real_video(file_path, min_height=360)
+                            if not downloaded and os.path.exists(tmp_dl):
                                 os.remove(tmp_dl)
         except Exception as exc:
             _LOGGER.warning(f"[download_video] downloader API error: {exc}")
 
-    # ── 2. Try BiliBili 720p HD Progressive MP4 (8-range parallel download, ~1.8s!) ──
+    # ── 2. Direct YouTube (real HD video) ──────────────────────────────
+    if not downloaded:
+        downloaded = await _ytdlp_download_hd(video_id, file_path, cookies=_cookies_file())
+    if not downloaded:
+        downloaded = await _ytdlp_download_hd(video_id, file_path, cookies=None)
+
+    # ── 3 & 4. Third-party mirrors (only for a confident title match) ──
     track_title = await _resolve_track_title(video_id, title_hint=title_hint)
     if not downloaded and track_title:
         downloaded = await _download_video_from_bilibili_hd(track_title, file_path)
-
-    # ── 3. Try Dailymotion Official Music Video (real moving video fallback) ──
+        if downloaded and not await _is_real_video(file_path, min_height=480):
+            downloaded = False
+            try:
+                os.remove(file_path)
+            except Exception:
+                pass
     if not downloaded and track_title:
         downloaded = await _download_video_from_dailymotion(track_title, file_path)
+        if downloaded and not await _is_real_video(file_path, min_height=480):
+            downloaded = False
+            try:
+                os.remove(file_path)
+            except Exception:
+                pass
 
-    # ── 4. Try direct YouTube yt-dlp if cookies are configured (short 15s timeout) ──
-    if not downloaded and _cookies_file():
-        tmp_ytdl = file_path + ".ytdl"
-        proc_yt = None
-        try:
-            _ytdlp_args = [
-                sys.executable, "-m", "yt_dlp",
-                "--js-runtimes", "node",
-                "-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-                "--merge-output-format", "mp4",
-                "--concurrent-fragments", "8",
-                "--no-playlist",
-                "--cookies", _cookies_file(),
-                "--no-check-certificate",
-                "--geo-bypass",
-                "-o", tmp_ytdl,
-                yt_url,
-            ]
-            proc_yt = await asyncio.create_subprocess_exec(
-                *_ytdlp_args,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await asyncio.wait_for(proc_yt.communicate(), timeout=15)
-            for candidate in [tmp_ytdl, tmp_ytdl + ".mp4"] + _glob.glob(tmp_ytdl + "*"):
-                if os.path.exists(candidate) and os.path.getsize(candidate) > 100_000:
-                    os.replace(candidate, file_path)
-                    downloaded = True
-                    break
-        except Exception:
-            if proc_yt and proc_yt.returncode is None:
-                try:
-                    proc_yt.kill()
-                except Exception:
-                    pass
-        finally:
-            for f in _glob.glob(tmp_ytdl + "*"):
-                try:
-                    os.remove(f)
-                except Exception:
-                    pass
-
-    # ── 5. Guaranteed Fallback: Ultra-fast 720p H.264 MP4 from 320kbps Audio + HD Thumbnail (~1.5s) ──
+    # ── 5. Last resort: smooth 1080p video from the official thumbnail ──
     if not downloaded:
         try:
             audio_file = await download_song(link, title_hint=track_title or title_hint)
             mp3_candidate = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp3")
-            src_audio = mp3_candidate if (os.path.exists(mp3_candidate) and os.path.getsize(mp3_candidate) > 20_000) else audio_file
+            src_audio = (
+                mp3_candidate
+                if (os.path.exists(mp3_candidate) and os.path.getsize(mp3_candidate) > 20_000)
+                else audio_file
+            )
             if src_audio and os.path.exists(src_audio):
                 from SHUKLAMUSIC.utils.thumbnails import get_thumb
+
                 thumb_path = await get_thumb(video_id)
                 tmp_mp4 = file_path + ".synth.mp4"
+                # 30 fps + slow Ken-Burns zoom = smooth motion, no flicker.
+                vf = (
+                    "scale=1920:1080:force_original_aspect_ratio=increase,"
+                    "crop=1920:1080,"
+                    "zoompan=z='min(zoom+0.0006,1.15)':x='iw/2-(iw/zoom/2)':"
+                    "y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,"
+                    "format=yuv420p"
+                )
                 proc = await asyncio.create_subprocess_exec(
-                    "ffmpeg", "-y",
-                    "-threads", "0",
-                    "-framerate", "1",
-                    "-loop", "1",
-                    "-i", thumb_path,
+                    "ffmpeg", "-y", "-threads", "0",
+                    "-loop", "1", "-framerate", "30", "-i", thumb_path,
                     "-i", src_audio,
-                    "-map", "0:v:0",
-                    "-map", "1:a:0",
-                    "-c:v", "libx264",
-                    "-preset", "ultrafast",
-                    "-tune", "stillimage",
-                    "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-                    "-r", "15",
-                    "-g", "30",
-                    "-c:a", "aac",
-                    "-b:a", "192k",
-                    "-shortest",
-                    "-movflags", "+faststart",
+                    "-map", "0:v:0", "-map", "1:a:0",
+                    "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+                    "-vf", vf, "-r", "30", "-g", "60",
+                    "-c:a", "aac", "-b:a", "192k",
+                    "-shortest", "-movflags", "+faststart",
                     tmp_mp4,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
-                await asyncio.wait_for(proc.communicate(), timeout=35)
+                await asyncio.wait_for(proc.communicate(), timeout=120)
                 if os.path.exists(tmp_mp4) and os.path.getsize(tmp_mp4) > 50_000:
                     os.replace(tmp_mp4, file_path)
-                    _LOGGER.info(f"[download_video] Synthesized 720p H.264 MP4 video for {video_id}")
+                    _LOGGER.info(f"[download_video] Synthesized smooth 1080p video for {video_id}")
                     downloaded = True
         except Exception as exc:
             _LOGGER.warning(f"[download_video] synth video fallback failed for {video_id}: {exc}")
@@ -1200,133 +1362,242 @@ class YouTubeAPI:
             ids.append(vid)
         return ids
 
-    async def related_track(self, vidid: str, played_ids: set = None, title: str = None):
-        """Fetch a related YouTube track using YouTube Data API v3 + VideosSearch + Radio Mix.
-        Skips vidids in `played_ids` and avoids duplicate uploads of the same song title.
-        Returns (details_dict, vidid) or (None, None) on failure."""
+    async def related_track(
+        self,
+        vidid: str,
+        played_ids: set = None,
+        title: str = None,
+        played_titles: set = None,
+    ):
+        """Pick a genuinely *different* related track for autoplay.
 
+        Uses YouTube Data API v3, py-yt VideosSearch and the YouTube Radio Mix,
+        then falls back to a curated evergreen pool.  Both video ids and
+        normalized song titles are de-duplicated so the same song (including
+        other uploads / lyrical versions of it) never repeats.
+        """
         _played = set(played_ids or set())
-        _played.add(vidid)
-
-        # Resolve title if not supplied
+        if vidid:
+            _played.add(str(vidid))
+        _played_titles = [t for t in (played_titles or set()) if t]
         base_title = (title or "").strip()
         if not base_title:
             base_title = await _resolve_track_title(vidid)
 
-        clean_base = _clean_search_title(base_title).lower()
-        base_words = [w for w in re.findall(r"[a-z0-9]+", clean_base) if len(w) >= 3]
-        same_song_prefix = " ".join(base_words[:2]) if len(base_words) >= 2 else (base_words[0] if base_words else "")
+        clean_base = _clean_search_title(base_title)
+        core = normalize_title_key(base_title)
+        core_words = [w for w in core.split() if len(w) >= 3]
 
-        def _is_same_song(candidate_title: str) -> bool:
-            if not same_song_prefix:
+        def _ok(candidate_title: str, eid: str, edur=None) -> bool:
+            if not eid or not candidate_title:
                 return False
-            c_clean = _clean_search_title(candidate_title).lower()
-            c_words = [w for w in re.findall(r"[a-z0-9]+", c_clean) if len(w) >= 3]
-            if not c_words:
+            if str(eid) in _played:
                 return False
-            if len(base_words) >= 2 and len(c_words) >= 2 and c_words[:2] == base_words[:2]:
-                return True
-            if same_song_prefix and same_song_prefix in " ".join(c_words[:4]):
-                return True
-            return False
+            if base_title and _same_song(candidate_title, base_title):
+                return False
+            for prev in _played_titles:
+                if _same_song(candidate_title, prev):
+                    return False
+            if edur is not None:
+                try:
+                    secs = time_to_seconds(edur) if isinstance(edur, str) else int(edur)
+                    if secs and (secs < 45 or secs > 900):
+                        return False
+                except Exception:
+                    pass
+            return True
 
-        # Clean up noisy tokens from title to build a great related-song query
-        search_queries = []
-        if base_title:
-            clean = _clean_search_title(base_title)
-            words = clean.split()
-            if len(words) >= 3:
-                # Search by artist/later words first so we get OTHER songs by the same artist/vibe
-                search_queries.append(f"{' '.join(words[1:4])} hit songs")
-                search_queries.append(f"{' '.join(words[:3])} similar songs")
-            elif clean:
-                search_queries.append(f"{clean} related hit songs")
-        search_queries.append("latest bollywood hindi hit songs")
+        # ── Build varied search queries ──────────────────────────────────
+        queries = []
+        if core_words:
+            queries.append(f"{' '.join(core_words[:3])} similar songs")
+            if len(core_words) >= 3:
+                queries.append(f"{' '.join(core_words[1:4])} songs")
+            queries.append(f"{clean_base} related songs")
+        # Artist hint: "Song - Artist" / "Artist - Song"
+        artist = ""
+        for sep in (" - ", " – ", " | "):
+            if sep in base_title:
+                parts = [p.strip() for p in base_title.split(sep) if p.strip()]
+                if parts:
+                    artist = parts[-1]
+                    break
+        if artist and len(artist) < 40:
+            queries.append(f"{artist} best songs")
+            queries.append(f"{artist} hit songs")
+        queries.extend(
+            [
+                "best hindi songs 2025",
+                "top bollywood hit songs",
+                "trending indian songs 2025",
+                "arijit singh best songs",
+                "atif aslam best songs",
+                "shreya ghoshal best songs",
+                "kk best songs",
+                "punjabi hit songs",
+                "lofi hindi songs",
+                "romantic hindi songs",
+            ]
+        )
+        random.shuffle(queries)
 
-        # ── 1. Fast & reliable: YouTube Data API v3 ───────────────────────────
-        for q in search_queries:
+        candidates = []
+        seen_ids = set()
+
+        def _add(r):
+            eid = str(r.get("vidid") or "")
+            etitle = r.get("title") or ""
+            if eid in seen_ids:
+                return
+            if not _ok(etitle, eid, r.get("duration_min")):
+                return
+            seen_ids.add(eid)
+            candidates.append(
+                {
+                    "title": etitle,
+                    "duration_min": r.get("duration_min") or "3:45",
+                    "vidid": eid,
+                    "link": r.get("link") or f"https://www.youtube.com/watch?v={eid}",
+                    "thumb": r.get("thumb") or f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg",
+                }
+            )
+
+        # ── 1. YouTube Data API v3 ──────────────────────────────────────
+        for q in queries[:7]:
             try:
-                api_results = await _yt_api_search(q, max_results=15)
-                for r in api_results:
-                    eid = r.get("vidid") or ""
-                    etitle = r.get("title") or ""
-                    if not eid or eid in _played or not etitle or _is_same_song(etitle):
-                        continue
-                    return {
-                        "title": etitle,
-                        "duration_min": r.get("duration_min") or "3:45",
-                        "vidid": eid,
-                        "link": r.get("link") or f"https://www.youtube.com/watch?v={eid}",
-                        "thumb": r.get("thumb") or f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg",
-                    }, eid
+                for r in await _yt_api_search(q, max_results=20):
+                    _add(r)
             except Exception as e:
-                _LOGGER.warning(f"[related_track] YouTube Data API search failed for '{q}': {e}")
+                _LOGGER.warning(f"[related_track] YT API search failed for '{q}': {e}")
 
-        # ── 2. Fallback: py_yt VideosSearch (no cookies/IP block issues) ──────
-        for q in search_queries:
+        # ── 2. py-yt VideosSearch ───────────────────────────────────────
+        for q in queries[:7]:
             try:
-                results = VideosSearch(q, limit=15)
-                res_list = (await results.next()).get("result") or []
-                for r in res_list:
-                    eid = r.get("id") or ""
-                    etitle = r.get("title") or ""
-                    edur = r.get("duration") or "3:45"
-                    if not eid or eid in _played or not etitle or _is_same_song(etitle):
-                        continue
-                    thumb = f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg"
-                    thumbnails = r.get("thumbnails") or []
-                    if thumbnails and isinstance(thumbnails, list):
-                        thumb = thumbnails[-1].get("url", thumb).split("?")[0]
-                    return {
-                        "title": etitle,
-                        "duration_min": edur,
-                        "vidid": eid,
-                        "link": r.get("link") or f"https://www.youtube.com/watch?v={eid}",
-                        "thumb": thumb,
-                    }, eid
+                results = VideosSearch(q, limit=20)
+                for r in (await results.next()).get("result") or []:
+                    thumb = f"https://i.ytimg.com/vi/{r.get('id')}/hqdefault.jpg"
+                    thumbs = r.get("thumbnails") or []
+                    if isinstance(thumbs, list) and thumbs:
+                        thumb = thumbs[-1].get("url", thumb).split("?")[0]
+                    _add(
+                        {
+                            "title": r.get("title"),
+                            "vidid": r.get("id"),
+                            "duration_min": r.get("duration") or "3:45",
+                            "link": r.get("link"),
+                            "thumb": thumb,
+                        }
+                    )
             except Exception as e:
                 _LOGGER.warning(f"[related_track] VideosSearch failed for '{q}': {e}")
 
-        # ── 3. Final fallback: yt-dlp Radio Mix ───────────────────────────────
-        def _fetch():
-            ydl_opts = _base_ydl_opts(
-                extract_flat=True,
-                playlist_items="2-30",
+        if candidates:
+            # Shuffle so consecutive autoplay picks are not the same first hit.
+            random.shuffle(candidates)
+            pick = candidates[0]
+            _LOGGER.info(
+                f"[related_track] picked '{pick['title']}' ({pick['vidid']}) "
+                f"from {len(candidates)} candidates"
             )
+            return pick, pick["vidid"]
+
+        # ── 3. YouTube Radio Mix ────────────────────────────────────────
+        def _fetch_radio():
+            ydl_opts = _base_ydl_opts(extract_flat=True, playlist_items="1-40")
             url = f"https://www.youtube.com/watch?v={vidid}&list=RD{vidid}"
             try:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(url, download=False)
-                    entries = info.get("entries") or []
-                    for entry in entries:
-                        eid = entry.get("id") or ""
+                    pool = []
+                    for entry in info.get("entries") or []:
+                        eid = str(entry.get("id") or "")
                         etitle = entry.get("title") or ""
                         edur = entry.get("duration")
-                        if (
-                            not eid
-                            or eid in _played
-                            or not etitle
-                            or etitle in ("[Private video]", "[Deleted video]")
-                            or (edur and int(edur) < 60)
-                        ):
+                        if not eid or not etitle or eid in _played:
                             continue
-                        dur_min = "3:45"
-                        if edur:
-                            m, s = divmod(int(edur), 60)
-                            dur_min = f"{m}:{s:02d}"
-                        return {
-                            "title": etitle,
-                            "duration_min": dur_min,
-                            "vidid": eid,
-                            "link": f"https://www.youtube.com/watch?v={eid}",
-                            "thumb": f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg",
-                        }, eid
+                        if etitle in ("[Private video]", "[Deleted video]"):
+                            continue
+                        if edur and (int(edur) < 60 or int(edur) > 900):
+                            continue
+                        if base_title and _same_song(etitle, base_title):
+                            continue
+                        if any(_same_song(etitle, pt) for pt in _played_titles):
+                            continue
+                        m, s = divmod(int(edur or 0), 60)
+                        pool.append(
+                            {
+                                "title": etitle,
+                                "duration_min": f"{m}:{s:02d}" if edur else "3:45",
+                                "vidid": eid,
+                                "link": f"https://www.youtube.com/watch?v={eid}",
+                                "thumb": f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg",
+                            }
+                        )
+                    random.shuffle(pool)
+                    return (pool[0], pool[0]["vidid"]) if pool else (None, None)
             except Exception as e:
                 _LOGGER.warning(f"[related_track] Radio Mix fetch failed for {vidid}: {e}")
             return None, None
 
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, _fetch)
+        details, eid = await loop.run_in_executor(None, _fetch_radio)
+        if details:
+            return details, eid
+
+        # ── 4. Curated evergreen pool (autoplay must never die) ─────────
+        evergreen = [
+            "Kesariya Brahmastra",
+            "Tum Hi Ho Aashiqui 2",
+            "Apna Bana Le Bhediya",
+            "Raataan Lambiyan Shershaah",
+            "Chaleya Jawan",
+            "Heeriye Jasleen Royal",
+            "Pehle Bhi Main Animal",
+            "Satranga Animal",
+            "O Maahi Dunki",
+            "Lutt Putt Gaya Dunki",
+            "Zinda Bhaag Milkha Bhaag",
+            "Tera Ban Jaunga Kabir Singh",
+            "Bekhayali Kabir Singh",
+            "Shayad Love Aaj Kal",
+            "Tujhe Kitna Chahne Lage Kabir Singh",
+            "Dil Diyan Gallan Tiger Zinda Hai",
+            "Mere Rashke Qamar Baadshaho",
+            "Channa Mereya Ae Dil Hai Mushkil",
+            "Agar Tum Saath Ho Tamasha",
+            "Gerua Dilwale",
+            "Janam Janam Dilwale",
+            "Kal Ho Naa Ho Title",
+            "Tere Bina Guru",
+            "Nadaan Parindey Rockstar",
+            "Sadda Haq Rockstar",
+            "Kun Faya Kun Rockstar",
+            "Ilahi Yeh Jawaani Hai Deewani",
+            "Balam Pichkari Yeh Jawaani Hai Deewani",
+            "Kabira Yeh Jawaani Hai Deewani",
+            "Tera Yaar Hoon Main Sonu Ke Titu Ki Sweety",
+            "Dilbar Dilbar Satyameva Jayate",
+            "Lahore Arijit Singh",
+            "Sanam Re Title",
+            "Hawayein Jab Harry Met Sejal",
+            "Safar Jab Harry Met Sejal",
+            "Phir Bhi Tumko Chaahunga Half Girlfriend",
+            "Baarish Yaariyan",
+            "Sun Raha Hai Na Tu Aashiqui 2",
+            "Pani Da Rang Vicky Donor",
+            "Tum Se Hi Jab We Met",
+        ]
+        random.shuffle(evergreen)
+        for q in evergreen[:8]:
+            try:
+                details, eid = await self.track(q)
+                if details and _ok(details.get("title"), eid, details.get("duration_min")):
+                    _LOGGER.info(f"[related_track] evergreen fallback picked '{details['title']}'")
+                    return details, eid
+            except Exception:
+                continue
+
+        return None, None
 
     async def track(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
