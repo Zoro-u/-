@@ -97,47 +97,71 @@ class Userbot(Client):
         LOGGER(__name__).info(f"Assistant Started as {self.one.name}")
 
     async def start(self):
-        LOGGER(__name__).info(f"Starting Assistants...")
-        if config.STRING1:
+        LOGGER(__name__).info("Starting Assistants...")
+        candidates = []
+        seen = set()
+
+        def _push_candidate(raw_sess, source_label, slot=None):
+            s = str(raw_sess or "").strip()
+            if not s or s.lower() == "none" or len(s) < 100 or s in seen:
+                return
+            seen.add(s)
+            candidates.append((s, source_label, slot))
+
+        # 1. Newest session(s) saved via /gensession or /addsession or Bot Console
+        try:
+            from SHUKLAMUSIC.core.mongo import mongodb
+            async for doc in mongodb.dynamic_sessions.find().sort("slot", -1):
+                _push_candidate(doc.get("session"), f"dynamic_sessions#{doc.get('slot')}", doc.get("slot"))
+        except Exception:
+            pass
+
+        # 2. Latest STRING_SESSION written to .env on disk
+        try:
+            from dotenv import dotenv_values
+            env_disk = dotenv_values(".env")
+            _push_candidate(env_disk.get("STRING_SESSION"), ".env")
+        except Exception:
+            pass
+
+        # 3. Process environment / config.STRING1
+        _push_candidate(config.STRING1, "config.STRING1")
+
+        started_one = False
+        for sess_str, src_label, slot in candidates:
             try:
-                await self.one.start()
-                await self._on_assistant_one_started()
-            except Exception as ex:
-                LOGGER(__name__).error(
-                    f"Assistant Account 1 failed to start with config.STRING1 ({type(ex).__name__}: {ex}); "
-                    "checking database for a newer dynamic session..."
+                self.one = Client(
+                    name="SHUKLAAss1",
+                    api_id=config.API_ID,
+                    api_hash=config.API_HASH,
+                    session_string=sess_str,
+                    in_memory=True,
                 )
-                recovered = False
-                try:
-                    from SHUKLAMUSIC.core.mongo import mongodb
-                    async for doc in mongodb.dynamic_sessions.find().sort("slot", -1):
-                        dyn_sess = (doc.get("session") or "").strip()
-                        if not dyn_sess or dyn_sess == str(config.STRING1).strip():
-                            continue
-                        try:
-                            self.one = Client(
-                                name="SHUKLAAss1",
-                                api_id=config.API_ID,
-                                api_hash=config.API_HASH,
-                                session_string=dyn_sess,
-                                in_memory=True,
-                            )
-                            await self.one.start()
-                            config.STRING1 = dyn_sess
-                            await self._on_assistant_one_started()
-                            LOGGER(__name__).info(
-                                f"Recovered Assistant 1 automatically from dynamic session slot #{doc.get('slot')}"
-                            )
-                            recovered = True
-                            break
-                        except Exception:
-                            continue
-                except Exception:
-                    pass
-                if not recovered:
-                    LOGGER(__name__).error(
-                        "Continuing bot startup without Assistant 1 (use /gensession or /addsession in bot DM to connect a new assistant in 10 seconds)."
-                    )
+                await self.one.start()
+                config.STRING1 = sess_str
+                await self._on_assistant_one_started()
+                LOGGER(__name__).info(f"Assistant 1 connected using {src_label}")
+                started_one = True
+                break
+            except Exception as ex:
+                err_name = type(ex).__name__
+                LOGGER(__name__).error(
+                    f"Assistant Account 1 candidate ({src_label}) failed ({err_name}: {ex})"
+                )
+                if slot is not None and any(
+                    k in f"{err_name} {ex}".upper()
+                    for k in ("DUPLICATED", "REVOKED", "UNREGISTERED", "DEACTIVATED", "EXPIRED")
+                ):
+                    try:
+                        from SHUKLAMUSIC.core.mongo import mongodb
+                        await mongodb.dynamic_sessions.delete_one({"slot": slot})
+                    except Exception:
+                        pass
+
+        if not started_one:
+            LOGGER(__name__).error(
+                "Continuing bot startup without Assistant 1 (use /gensession, /addsession, or paste STRING_SESSION in Bot Console / Bot DM)."
+            )
 
         if config.STRING2:
             try:

@@ -62,7 +62,31 @@ def _is_secondary_runner() -> bool:
     return os.environ.get("PRIMARY_RUNNER", "").strip() == "0"
 
 
+_INSTANCE_LOCK_FD = None
+
+
+async def _acquire_single_instance_lock():
+    """Ensure two Python bot processes on the same container never connect concurrently
+    with the same STRING_SESSION (which would cause Telegram 406 AUTH_KEY_DUPLICATED)."""
+    global _INSTANCE_LOCK_FD
+    try:
+        import fcntl
+        lock_file = open("/tmp/shuklamusic_instance.lock", "w")
+        for _ in range(30):
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_file.write(str(os.getpid()))
+                lock_file.flush()
+                _INSTANCE_LOCK_FD = lock_file
+                return
+            except BlockingIOError:
+                await asyncio.sleep(0.5)
+    except Exception:
+        pass
+
+
 async def init():
+    await _acquire_single_instance_lock()
     # Start the health/keep-alive server first so platform health checks pass
     # while Telegram login is still in progress.
     await start_keepalive()
@@ -76,17 +100,6 @@ async def init():
         while True:
             await asyncio.sleep(3600)
 
-    if (
-        not config.STRING1
-        and not config.STRING2
-        and not config.STRING3
-        and not config.STRING4
-        and not config.STRING5
-        and not config.STRING6
-        and not config.STRING7
-    ):
-        LOGGER(__name__).error("String Session Not Filled, Please Fill A Pyrogram Session")
-        exit()
     await sudo()
     try:
         users = await get_gbanned()

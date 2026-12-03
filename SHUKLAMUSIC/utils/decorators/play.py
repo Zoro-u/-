@@ -138,12 +138,20 @@ def PlayWrapper(command):
         if not await is_active_chat(chat_id):
             userbot = await get_assistant(chat_id)
             if not userbot:
+                try:
+                    from SHUKLAMUSIC.plugins.sudo.addsession import restore_dynamic_sessions
+                    if await restore_dynamic_sessions():
+                        userbot = await get_assistant(chat_id)
+                except Exception:
+                    pass
+            if not userbot:
                 return await message.reply_text(
                     "⚠️ <b>ᴀssɪsᴛᴀɴᴛ sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ / ᴅᴜᴘʟɪᴄᴀᴛᴇᴅ!</b>\n\n"
                     "Telegram server ne purana <code>STRING_SESSION</code> invalidate kar diya hai (<code>406 AUTH_KEY_DUPLICATED</code> — jab same session 2 servers pe ek saath chalta hai).\n\n"
                     "✅ <b>10 Second Fix (Bina Restart Kiye):</b>\n"
+                    "• Bot ko DM ya Group me seedha apna naya <code>STRING_SESSION</code> paste kar do, <b>YA</b>\n"
                     "• Bot ko DM me <code>/gensession</code> bhejo (Phone + OTP se turant naya Assistant connect ho jayega), <b>YA</b>\n"
-                    "• <code>/addsession &lt;new_pyrogram_string_session&gt;</code> bhejo!"
+                    "• Web Dashboard ke <b>Bot Console</b> me naya <code>STRING_SESSION</code> save karo!"
                 )
             need_join = False
             try:

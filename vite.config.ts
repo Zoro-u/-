@@ -6,10 +6,12 @@ import { spawn, type ChildProcess } from "child_process";
 
 interface BotSupervisorState {
   status: "starting" | "running" | "invalid_token" | "installing_deps" | "stopped" | "error";
+  assistantStatus: "starting" | "connected" | "expired";
   pid: number | null;
   botInfo: { id?: number; username?: string; first_name?: string } | null;
   tokenError: string | null;
   maskedToken: string;
+  maskedSession: string;
   loggerId: string;
   ownerUsername: string;
   logs: string[];
@@ -18,10 +20,12 @@ interface BotSupervisorState {
 
 const state: BotSupervisorState = {
   status: "stopped",
+  assistantStatus: "starting",
   pid: null,
   botInfo: null,
   tokenError: null,
   maskedToken: "",
+  maskedSession: "",
   loggerId: "-1005738156199",
   ownerUsername: "@Dark_ParadiseX",
   logs: [],
@@ -30,10 +34,23 @@ const state: BotSupervisorState = {
 
 let botProcess: ChildProcess | null = null;
 let supervisorBooted = false;
+let restartChain: Promise<void> = Promise.resolve();
 
 function pushLog(line: string) {
   const clean = line.trim();
   if (!clean) return;
+  if (
+    clean.includes("Assistant Started as ") ||
+    clean.includes("Assistant 1 connected") ||
+    clean.includes("Restored 1 dynamic session")
+  ) {
+    state.assistantStatus = "connected";
+  } else if (
+    clean.includes("Continuing bot startup without Assistant 1") &&
+    state.assistantStatus !== "connected"
+  ) {
+    state.assistantStatus = "expired";
+  }
   const ts = new Date().toISOString().slice(11, 19);
   state.logs.push(`[${ts}] ${clean}`);
   if (state.logs.length > 90) {
@@ -169,25 +186,36 @@ async function ensurePythonEnv(): Promise<string> {
   return fs.existsSync(venvPy) ? venvPy : findPythonExecutable();
 }
 
-async function startOrRestartBot() {
-  if (botProcess) {
-    try {
-      pushLog(`Stopping previous bot process (PID ${botProcess.pid})...`);
-      botProcess.kill("SIGKILL");
-    } catch {}
-    botProcess = null;
-    state.pid = null;
-  }
-  await new Promise<void>((resolve) => {
-    const killer = spawn("pkill", ["-9", "-f", "SHUKLAMUSIC"]);
-    killer.on("close", () => resolve());
-    killer.on("error", () => resolve());
-  });
+function saveSessionToLocalDb(sessionStr: string) {
+  try {
+    const cacheDir = path.resolve(__dirname, "cache");
+    if (!fs.existsSync(cacheDir)) {
+      fs.mkdirSync(cacheDir, { recursive: true });
+    }
+    const dbFile = path.join(cacheDir, "local_db.json");
+    let data: Record<string, any[]> = {};
+    if (fs.existsSync(dbFile)) {
+      try {
+        data = JSON.parse(fs.readFileSync(dbFile, "utf-8"));
+      } catch {}
+    }
+    if (!Array.isArray(data.dynamic_sessions)) {
+      data.dynamic_sessions = [];
+    }
+    const maxSlot = data.dynamic_sessions.reduce((m, d) => Math.max(m, Number(d?.slot) || 100), 100);
+    data.dynamic_sessions = [
+      ...data.dynamic_sessions.filter((d) => d?.session !== sessionStr),
+      { slot: maxSlot + 1, session: sessionStr, info: "Saved via Bot Console" },
+    ];
+    fs.writeFileSync(dbFile, JSON.stringify(data), "utf-8");
+  } catch {}
+}
 
+async function _doStartOrRestartBot() {
   const envMap = readEnvMap();
   const candidates = Array.from(
     new Set(
-      [process.env.BOT_TOKEN, envMap.BOT_TOKEN]
+      [envMap.BOT_TOKEN, process.env.BOT_TOKEN]
         .map((t) => (t || "").trim())
         .filter(Boolean)
     )
@@ -195,10 +223,13 @@ async function startOrRestartBot() {
 
   let token = candidates[0] || "";
   state.maskedToken = maskToken(token);
-  state.loggerId = process.env.LOGGER_ID || envMap.LOGGER_ID || "-1005738156199";
-  state.ownerUsername = "@" + (process.env.OWNER_USERNAME || envMap.OWNER_USERNAME || "Dark_ParadiseX").replace(/^@/, "");
+  const activeSession = (envMap.STRING_SESSION || process.env.STRING_SESSION || "").trim();
+  state.maskedSession = maskToken(activeSession);
+  state.loggerId = envMap.LOGGER_ID || process.env.LOGGER_ID || "-1005738156199";
+  state.ownerUsername = "@" + (envMap.OWNER_USERNAME || process.env.OWNER_USERNAME || "Dark_ParadiseX").replace(/^@/, "");
 
   state.status = "starting";
+  state.assistantStatus = "starting";
   let check: { ok: boolean; rateLimited?: boolean; retryAfter?: number; result?: any; description?: string } = {
     ok: false,
     description: "No BOT_TOKEN found in Secrets or .env",
@@ -237,18 +268,40 @@ async function startOrRestartBot() {
     pushLog(`✅ Token verified for @${check.result.username} (${check.result.first_name}, ID: ${check.result.id})`);
   }
 
-  if (process.env.STRING_SESSION && process.env.STRING_SESSION.trim()) {
-    writeEnvKey("STRING_SESSION", process.env.STRING_SESSION.trim());
-    envMap.STRING_SESSION = process.env.STRING_SESSION.trim();
-  }
-
   const pyExec = await ensurePythonEnv();
+
+  // Gracefully stop any existing bot process RIGHT BEFORE spawning the new one so two instances never overlap
+  if (botProcess) {
+    try {
+      pushLog(`Stopping previous bot process (PID ${botProcess.pid})...`);
+      botProcess.kill("SIGTERM");
+    } catch {}
+    botProcess = null;
+    state.pid = null;
+  }
+  await new Promise<void>((resolve) => {
+    const term = spawn("pkill", ["-TERM", "-f", "SHUKLAMUSIC"]);
+    term.on("close", () => resolve());
+    term.on("error", () => resolve());
+  });
+  await new Promise((r) => setTimeout(r, 1200));
+  await new Promise<void>((resolve) => {
+    const killer = spawn("pkill", ["-9", "-f", "SHUKLAMUSIC"]);
+    killer.on("close", () => resolve());
+    killer.on("error", () => resolve());
+  });
+
+  const latestEnvMap = readEnvMap();
+  const finalSession = (latestEnvMap.STRING_SESSION || process.env.STRING_SESSION || "").trim();
+  state.maskedSession = maskToken(finalSession);
+
   pushLog(`Spawning bot with ${pyExec} -m SHUKLAMUSIC ...`);
 
   const childEnv = {
-    ...envMap,
     ...process.env,
+    ...latestEnvMap,
     BOT_TOKEN: token,
+    STRING_SESSION: finalSession,
     PYTHONUNBUFFERED: "1",
   };
 
@@ -284,6 +337,15 @@ async function startOrRestartBot() {
       pushLog(`Bot process exited with code ${code}`);
     }
   });
+}
+
+function startOrRestartBot(): Promise<void> {
+  restartChain = restartChain
+    .then(() => _doStartOrRestartBot())
+    .catch((err) => {
+      pushLog(`Supervisor error: ${err?.message || err}`);
+    });
+  return restartChain;
 }
 
 function botSupervisorPlugin(): Plugin {
@@ -344,6 +406,44 @@ function botSupervisorPlugin(): Plugin {
                   ok: true,
                   botInfo: verify.result,
                   message: `Verified @${verify.result?.username}! Starting bot & sending startup message to LOGGER_ID...`,
+                })
+              );
+            } catch (e: any) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, error: e?.message || "Invalid request payload" }));
+            }
+          });
+          return;
+        }
+
+        if (req.method === "POST" && req.url.startsWith("/api/bot/session")) {
+          let body = "";
+          req.on("data", (chunk) => (body += chunk));
+          req.on("end", async () => {
+            try {
+              const parsed = JSON.parse(body || "{}");
+              const newSession = String(parsed.session || "").replace(/\s+/g, "").trim();
+              if (!newSession || newSession.length < 200) {
+                res.statusCode = 400;
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: "Valid Pyrogram STRING_SESSION paste karein (250+ characters).",
+                  })
+                );
+                return;
+              }
+              writeEnvKey("STRING_SESSION", newSession);
+              process.env.STRING_SESSION = newSession;
+              saveSessionToLocalDb(newSession);
+              state.maskedSession = maskToken(newSession);
+              state.assistantStatus = "starting";
+              pushLog(`Updated STRING_SESSION (${state.maskedSession}). Restarting bot cleanly to connect Assistant...`);
+              startOrRestartBot();
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  message: `New STRING_SESSION (${state.maskedSession}) saved! Assistant connecting now...`,
                 })
               );
             } catch (e: any) {

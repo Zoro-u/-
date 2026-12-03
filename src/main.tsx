@@ -47,10 +47,12 @@ const featureGroups = [
 
 interface SupervisorStatus {
   status: "starting" | "running" | "invalid_token" | "installing_deps" | "stopped" | "error";
+  assistantStatus?: "starting" | "connected" | "expired";
   pid: number | null;
   botInfo: { id?: number; username?: string; first_name?: string } | null;
   tokenError: string | null;
   maskedToken: string;
+  maskedSession?: string;
   loggerId: string;
   ownerUsername: string;
   logs: string[];
@@ -69,6 +71,7 @@ function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [botState, setBotState] = useState<SupervisorStatus | null>(null);
   const [newToken, setNewToken] = useState("");
+  const [newSession, setNewSession] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [autoOpenedInvalid, setAutoOpenedInvalid] = useState(false);
@@ -79,7 +82,7 @@ function App() {
       if (resp.ok) {
         const data = (await resp.json()) as SupervisorStatus;
         setBotState(data);
-        if (data.status === "invalid_token" && !autoOpenedInvalid) {
+        if ((data.status === "invalid_token" || data.assistantStatus === "expired") && !autoOpenedInvalid) {
           setDrawerOpen(true);
           setAutoOpenedInvalid(true);
         }
@@ -114,6 +117,32 @@ function App() {
       }
     } catch (err: any) {
       setFeedback({ type: "err", text: err?.message || "Failed to update token" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSession.trim()) return;
+    setBusyAction("session");
+    setFeedback(null);
+    try {
+      const resp = await fetch("/api/bot/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: newSession.trim() }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        setFeedback({ type: "err", text: data.error || "Session update failed" });
+      } else {
+        setFeedback({ type: "ok", text: data.message || "New STRING_SESSION saved and Assistant starting!" });
+        setNewSession("");
+        await fetchStatus();
+      }
+    } catch (err: any) {
+      setFeedback({ type: "err", text: err?.message || "Failed to update STRING_SESSION" });
     } finally {
       setBusyAction(null);
     }
@@ -307,6 +336,70 @@ function App() {
               </div>
             </div>
           )}
+
+          {botState?.assistantStatus === "expired" && (
+            <div
+              style={{
+                background: "rgba(245, 158, 11, 0.14)",
+                border: "1px solid rgba(245, 158, 11, 0.45)",
+                borderRadius: "10px",
+                padding: "14px",
+                display: "flex",
+                gap: "12px",
+                alignItems: "flex-start",
+              }}
+            >
+              <AlertTriangle size={20} color="#FBBF24" style={{ flexShrink: 0, marginTop: "2px" }} />
+              <div style={{ fontSize: "13px", lineHeight: 1.5 }}>
+                <div style={{ fontWeight: 700, color: "#FDE68A" }}>Assistant Session Expired / Duplicated (406)</div>
+                <div style={{ color: "#E2E8F0", marginTop: "4px" }}>
+                  Purana <code>STRING_SESSION</code> (<code>{botState.maskedSession || "Not Set"}</code>) Telegram server ne invalidate kar diya hai. Niche naya <b>Pyrogram STRING_SESSION</b> paste karke <b>Save Session</b> dabayein, YA Telegram me bot ko DM me <code>/gensession</code> bhejein!
+                </div>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveSession} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <label style={{ fontSize: "12px", fontWeight: 600, color: "#CBD5E1", display: "flex", alignItems: "center", gap: "6px" }}>
+              <KeyRound size={14} /> Update Assistant STRING_SESSION (Pyrogram v2)
+            </label>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <input
+                type="text"
+                value={newSession}
+                onChange={(e) => setNewSession(e.target.value)}
+                placeholder="Paste new Pyrogram STRING_SESSION here..."
+                style={{
+                  flex: 1,
+                  background: "#161521",
+                  border: "1px solid rgba(255,255,255,0.16)",
+                  borderRadius: "8px",
+                  padding: "10px 12px",
+                  color: "#fff",
+                  fontSize: "13px",
+                  fontFamily: "monospace",
+                }}
+              />
+              <button
+                type="submit"
+                disabled={busyAction === "session" || !newSession.trim()}
+                style={{
+                  background: "#10B981",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "10px 16px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  opacity: busyAction === "session" || !newSession.trim() ? 0.6 : 1,
+                }}
+              >
+                {busyAction === "session" ? "Connecting..." : "Save Session"}
+              </button>
+            </div>
+          </form>
 
           <form onSubmit={handleSaveToken} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <label style={{ fontSize: "12px", fontWeight: 600, color: "#CBD5E1", display: "flex", alignItems: "center", gap: "6px" }}>
