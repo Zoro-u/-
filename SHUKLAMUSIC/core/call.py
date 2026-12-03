@@ -209,6 +209,43 @@ class Call(PyTgCalls):
             )
             raise
 
+    async def _play_with_fallback(
+        self,
+        client: PyTgCalls,
+        chat_id: int,
+        source: str,
+        video: bool,
+        ffmpeg: str | None = None,
+    ) -> bool:
+        """Play ``source`` walking down FHD -> HD -> audio until something works.
+
+        Used by ``change_stream`` (next song / autoplay) so a rejected video
+        quality degrades to audio instead of silently killing the queue.
+        """
+        if video:
+            ladder = [("fhd", True), ("hd", True), ("audio", False)]
+        else:
+            ladder = [("audio", False)]
+        for quality, video_flag in ladder:
+            for attempt in (1, 2):
+                stream = self._build_stream(
+                    source, video=video_flag, quality=quality, ffmpeg=ffmpeg
+                )
+                try:
+                    await self._play_on_assistant(client, chat_id, stream)
+                    return True
+                except exceptions.NoActiveGroupCall:
+                    raise
+                except Exception as e:
+                    LOGGER(__name__).warning(
+                        f"[play_with_fallback] {type(e).__name__} "
+                        f"(quality={quality}, attempt {attempt}/2) "
+                        f"chat={chat_id}: {e}"
+                    )
+                    if attempt < 2:
+                        await asyncio.sleep(attempt)
+        return False
+
     async def restart_assistant(self, chat_id: int) -> bool:
         """Force-restart the PyTgCalls session used for this chat.
 
@@ -373,19 +410,19 @@ class Call(PyTgCalls):
         image: Union[bool, str] = None,
     ):
         assistant = await group_assistant(self, chat_id)
-        stream = self._build_stream(link, video=bool(video))
-        await self._play_on_assistant(assistant, chat_id, stream)
+        if not await self._play_with_fallback(
+            assistant, chat_id, link, bool(video)
+        ):
+            raise AssistantErr("Could not start the next track on any quality.")
 
     async def seek_stream(self, chat_id, file_path, to_seek, duration, mode):
         assistant = await group_assistant(self, chat_id)
         ffmpeg = f"-ss {to_seek} -to {duration}"
         video_mode = mode == "video"
-        stream = self._build_stream(
-            file_path,
-            video=video_mode,
-            ffmpeg=ffmpeg,
-        )
-        await self._play_on_assistant(assistant, chat_id, stream)
+        if not await self._play_with_fallback(
+            assistant, chat_id, file_path, video_mode, ffmpeg=ffmpeg
+        ):
+            raise AssistantErr("Could not seek the current track.")
 
     async def stream_call(self, link):
         assistant = await group_assistant(self, config.LOG_GROUP_ID)
@@ -531,8 +568,13 @@ class Call(PyTgCalls):
             await add_autoplay_history(chat_id, new_vidid, details.get("title"))
 
             db[chat_id] = []
-            ap_stream = self._build_stream(file_path, video=autoplay_video)
-            await self._play_on_assistant(client, chat_id, ap_stream)
+            if not await self._play_with_fallback(
+                client, chat_id, file_path, autoplay_video
+            ):
+                LOGGER(__name__).warning(
+                    f"[autoplay] could not start {new_vidid} on any quality"
+                )
+                return False
             await put_queue(
                 chat_id,
                 original_chat_id,
@@ -633,8 +675,13 @@ class Call(PyTgCalls):
                     cur["_recover_count"] = rec_count + 1
                     video_mode = str(cur.get("streamtype", "")) == "video"
                     seek_arg = f"-ss {max(0, played_sec - 1)}" if played_sec > 2 else None
-                    rec_stream = self._build_stream(cur_file, video=video_mode, ffmpeg=seek_arg)
-                    await self._play_on_assistant(client, chat_id, rec_stream)
+                    if not await self._play_with_fallback(
+                        client, chat_id, cur_file, video_mode, ffmpeg=seek_arg
+                    ):
+                        LOGGER(__name__).warning(
+                            f"[change_stream] recovery failed for chat {chat_id}"
+                        )
+                        return
                     LOGGER(__name__).info(
                         f"[change_stream] Recovered premature StreamEnded at "
                         f"{played_sec}s/{total_sec}s (attempt {rec_count + 1}) for chat {chat_id}"
@@ -698,10 +745,7 @@ class Call(PyTgCalls):
                     original_chat_id,
                     text=_["call_6"],
                 )
-            stream = self._build_stream(link, video=video)
-            try:
-                await self._play_on_assistant(client, chat_id, stream)
-            except Exception:
+            if not await self._play_with_fallback(client, chat_id, link, video):
                 return await app.send_message(
                     original_chat_id,
                     text=_["call_6"],
@@ -734,10 +778,9 @@ class Call(PyTgCalls):
                 return await mystic.edit_text(
                     _["call_6"], disable_web_page_preview=True
                 )
-            stream = self._build_stream(file_path, video=video)
-            try:
-                await self._play_on_assistant(client, chat_id, stream)
-            except Exception:
+            if not await self._play_with_fallback(
+                client, chat_id, file_path, video
+            ):
                 return await app.send_message(
                     original_chat_id,
                     text=_["call_6"],
@@ -760,10 +803,9 @@ class Call(PyTgCalls):
             db[chat_id][0]["markup"] = "stream"
 
         elif "index_" in queued:
-            stream = self._build_stream(videoid, video=video)
-            try:
-                await self._play_on_assistant(client, chat_id, stream)
-            except Exception:
+            if not await self._play_with_fallback(
+                client, chat_id, videoid, video
+            ):
                 return await app.send_message(
                     original_chat_id,
                     text=_["call_6"],
@@ -778,10 +820,9 @@ class Call(PyTgCalls):
             db[chat_id][0]["mystic"] = run
             db[chat_id][0]["markup"] = "tg"
         else:
-            stream = self._build_stream(queued, video=video)
-            try:
-                await self._play_on_assistant(client, chat_id, stream)
-            except Exception:
+            if not await self._play_with_fallback(
+                client, chat_id, queued, video
+            ):
                 return await app.send_message(
                     original_chat_id,
                     text=_["call_6"],
