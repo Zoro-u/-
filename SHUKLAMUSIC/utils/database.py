@@ -54,6 +54,8 @@ skipmode = {}
 autoplay = {}
 autoplay_owner = {}
 autoplay_history = {}  # chat_id -> set of already-played vidids (prevents repeats)
+autoplay_titles = {}   # chat_id -> set of normalized titles already played
+autoplay_history_loaded = set()  # chats whose persisted history was loaded
 
 
 async def get_assistant_number(chat_id: int) -> str:
@@ -279,19 +281,73 @@ async def set_autoplay(chat_id: int, mode: bool):
     if not mode:
         autoplay_owner.pop(chat_id, None)
         autoplay_history.pop(chat_id, None)   # clear history when autoplay is turned off
+        autoplay_titles.pop(chat_id, None)
+        autoplay_history_loaded.discard(chat_id)
+        try:
+            await autoplaydb.update_one(
+                {"chat_id": chat_id},
+                {"$set": {"history": [], "titles": []}},
+                upsert=True,
+            )
+        except Exception:
+            pass
+
+
+async def _ensure_autoplay_history(chat_id: int):
+    """Load persisted autoplay history once per chat (survives restarts)."""
+    if chat_id in autoplay_history_loaded:
+        return
+    autoplay_history_loaded.add(chat_id)
+    try:
+        doc = await autoplaydb.find_one({"chat_id": chat_id})
+        if doc:
+            autoplay_history[chat_id] = set(doc.get("history") or [])
+            autoplay_titles[chat_id] = set(doc.get("titles") or [])
+    except Exception:
+        pass
 
 
 async def get_autoplay_history(chat_id: int) -> set:
-    return autoplay_history.get(chat_id, set())
+    await _ensure_autoplay_history(chat_id)
+    return set(autoplay_history.get(chat_id, set()))
 
 
-async def add_autoplay_history(chat_id: int, vidid: str):
-    if chat_id not in autoplay_history:
-        autoplay_history[chat_id] = set()
-    autoplay_history[chat_id].add(vidid)
-    # Keep the history bounded — drop oldest after 50 songs
-    if len(autoplay_history[chat_id]) > 50:
-        autoplay_history[chat_id] = set(list(autoplay_history[chat_id])[-50:])
+async def get_autoplay_titles(chat_id: int) -> set:
+    await _ensure_autoplay_history(chat_id)
+    return set(autoplay_titles.get(chat_id, set()))
+
+
+async def add_autoplay_history(chat_id: int, vidid: str, title: str = None):
+    """Remember a played video id + normalized title so autoplay never repeats."""
+    await _ensure_autoplay_history(chat_id)
+    if vidid:
+        autoplay_history.setdefault(chat_id, set()).add(str(vidid))
+    if title:
+        try:
+            from SHUKLAMUSIC.platforms.Youtube import normalize_title_key
+            key = normalize_title_key(title)
+        except Exception:
+            key = " ".join(str(title).lower().split())
+        if key:
+            autoplay_titles.setdefault(chat_id, set()).add(key)
+    # Keep the history bounded — drop oldest after 60 songs
+    if len(autoplay_history.get(chat_id, ())) > 60:
+        autoplay_history[chat_id] = set(list(autoplay_history[chat_id])[-60:])
+    if len(autoplay_titles.get(chat_id, ())) > 60:
+        autoplay_titles[chat_id] = set(list(autoplay_titles[chat_id])[-60:])
+    try:
+        await autoplaydb.update_one(
+            {"chat_id": chat_id},
+            {
+                "$set": {
+                    "history": list(autoplay_history.get(chat_id, set())),
+                    "titles": list(autoplay_titles.get(chat_id, set())),
+                }
+            },
+            upsert=True,
+        )
+    except Exception:
+        pass
 
 
 async def get_autoplay_owner(chat_id: int) -> int:
