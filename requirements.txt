@@ -26,7 +26,10 @@ img2pdf
 instaloader
 kurigram
 motor
-ntgcalls
+# py-tgcalls==2.2.0 requires ntgcalls<3.0.0. Leaving this unpinned lets pip
+# resolve ntgcalls 3.x, whose API/ABI no longer matches py-tgcalls 2.2.0 and
+# makes every play() call fail ("Playback Error: 3 tries ke baad bhi...").
+ntgcalls>=2.1.0,<3.0.0
 numpy
 openai
 opencv-python

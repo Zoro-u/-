@@ -88,6 +88,13 @@ async def restartbot(client, message: Message, _):
         await SHUKLA.stop_stream_force(message.chat.id)
     except:
         pass
+    # Actually restart the voice-chat client for this chat. Without this,
+    # /reboot only cleared the queue and a broken ntgcalls session stayed
+    # broken, so the next /play failed with the same "Playback Error".
+    try:
+        await SHUKLA.restart_assistant(message.chat.id)
+    except:
+        pass
     userbot = await get_assistant(message.chat.id)
     try:
         if message.chat.username:
@@ -113,6 +120,10 @@ async def restartbot(client, message: Message, _):
         try:
             db[chat_id] = []
             await SHUKLA.stop_stream_force(chat_id)
+        except:
+            pass
+        try:
+            await SHUKLA.restart_assistant(chat_id)
         except:
             pass
     return await mystic.edit_text(_["reload_5"].format(app.mention))
