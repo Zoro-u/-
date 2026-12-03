@@ -97,6 +97,19 @@ async def init():
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
     await register_bot_commands()
     await userbot.start()
+    try:
+        if config.STRING1 and getattr(userbot.one, "id", None):
+            try:
+                await app.add_chat_members(config.LOGGER_ID, userbot.one.id)
+            except Exception:
+                try:
+                    inv = await app.export_chat_invite_link(config.LOGGER_ID)
+                    if inv:
+                        await userbot.one.join_chat(inv)
+                except Exception:
+                    pass
+    except Exception:
+        pass
     if not getattr(app, "startup_log_sent", False):
         startup_text = (
             f"<u><b>» {app.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"

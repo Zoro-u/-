@@ -90,22 +90,32 @@ async def _save_status(chat_id: int, status: bool):
 
 # ─────────────────────── participant polling ─────────────────────
 
-async def _get_participants(chat_id: int) -> Set[int]:
-    """Return set of user_ids currently in the VC using PyTgCalls."""
+async def _get_participants(chat_id: int) -> Set[int] | None:
+    """Return set of human user_ids currently in the VC using PyTgCalls, or None on error."""
     try:
         # Lazy import to avoid circular deps
         from SHUKLAMUSIC.core.call import SHUKLA
-        from SHUKLAMUSIC.utils.database import group_assistant
+        from SHUKLAMUSIC.core.userbot import assistantids
+        from SHUKLAMUSIC.utils.database import group_assistant, get_assistant
         assistant = await group_assistant(SHUKLA, chat_id)
         participants = await assistant.get_participants(chat_id)
+        excluded_ids = set(assistantids or [])
+        if getattr(app, "id", None):
+            excluded_ids.add(app.id)
+        try:
+            ub = await get_assistant(chat_id)
+            if ub and getattr(ub, "id", None):
+                excluded_ids.add(ub.id)
+        except Exception:
+            pass
         result = set()
         for p in participants:
             uid = getattr(p, "user_id", None)
-            if uid:
+            if uid and uid not in excluded_ids:
                 result.add(uid)
         return result
     except Exception:
-        return set()
+        return None
 
 
 async def _monitor_loop(chat_id: int):
@@ -116,6 +126,9 @@ async def _monitor_loop(chat_id: int):
                 break
 
             new_users = await _get_participants(chat_id)
+            if new_users is None:
+                await asyncio.sleep(6)
+                continue
             current_users = vc_active_users.get(chat_id, set())
 
             joined = new_users - current_users
@@ -210,7 +223,8 @@ async def start_vc_monitoring(chat_id: int):
     active_vc_chats.add(chat_id)
     # Seed current participants so first poll doesn't spam greetings
     try:
-        vc_active_users[chat_id] = await _get_participants(chat_id)
+        initial = await _get_participants(chat_id)
+        vc_active_users[chat_id] = initial if initial is not None else set()
     except Exception:
         vc_active_users[chat_id] = set()
     asyncio.create_task(_monitor_loop(chat_id))

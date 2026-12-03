@@ -124,13 +124,27 @@ function findPythonExecutable(): string {
   return "python3";
 }
 
+function isPythonEnvReady(pyBin: string): boolean {
+  if (!fs.existsSync(pyBin)) return false;
+  const sitePackagesDir = path.resolve(path.dirname(pyBin), "../lib");
+  if (!fs.existsSync(sitePackagesDir)) return false;
+  try {
+    const pyDirs = fs.readdirSync(sitePackagesDir);
+    for (const d of pyDirs) {
+      const pyroPath = path.join(sitePackagesDir, d, "site-packages", "pyrogram");
+      if (fs.existsSync(pyroPath)) return true;
+    }
+  } catch {}
+  return false;
+}
+
 async function ensurePythonEnv(): Promise<string> {
   const venvPy = path.resolve(__dirname, ".venv/bin/python3");
-  if (fs.existsSync(venvPy)) {
+  if (isPythonEnvReady(venvPy)) {
     return venvPy;
   }
   const tmpPy = "/tmp/venv/bin/python3";
-  if (fs.existsSync(tmpPy)) {
+  if (isPythonEnvReady(tmpPy)) {
     return tmpPy;
   }
   state.status = "installing_deps";

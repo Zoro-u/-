@@ -65,12 +65,23 @@ async def auto_end():
     while not await asyncio.sleep(5):
         if not await is_autoend():
             continue
-        for chat_id in autoend:
+        for chat_id in list(autoend.keys()):
             timer = autoend.get(chat_id)
-            if not timer:
+            if not timer or not isinstance(timer, datetime):
                 continue
             if datetime.now() > timer:
                 if not await is_active_chat(chat_id):
+                    autoend[chat_id] = {}
+                    continue
+                # Verify live participant count before stopping
+                try:
+                    from SHUKLAMUSIC.utils.database import group_assistant
+                    assistant = await group_assistant(SHUKLA, chat_id)
+                    participants = await assistant.get_participants(chat_id)
+                    if len(participants) > 1:
+                        autoend[chat_id] = {}
+                        continue
+                except Exception:
                     autoend[chat_id] = {}
                     continue
                 autoend[chat_id] = {}

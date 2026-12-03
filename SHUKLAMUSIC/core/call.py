@@ -102,10 +102,10 @@ class Call(PyTgCalls):
         return types.MediaStream(
             media_path=source,
             audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.FHD_1080p,
+            video_parameters=types.VideoQuality.HD_720p,
             audio_flags=types.MediaStream.Flags.REQUIRED,
             video_flags=(
-                types.MediaStream.Flags.AUTO_DETECT
+                types.MediaStream.Flags.REQUIRED
                 if video
                 else types.MediaStream.Flags.IGNORE
             ),
@@ -124,6 +124,19 @@ class Call(PyTgCalls):
                 stream=stream,
                 config=types.GroupCallConfig(auto_start=True),
             )
+            try:
+                resolved_chat_id = await client.resolve_chat_id(chat_id)
+                has_video = getattr(stream, "camera", None) is not None
+                await client._app.set_call_status(
+                    resolved_chat_id,
+                    False,
+                    False if has_video else None,
+                    not has_video,
+                    None,
+                    client._cache_user_peer.get(resolved_chat_id),
+                )
+            except Exception:
+                pass
         except exceptions.NoActiveGroupCall:
             raise
         except exceptions.NoAudioSourceFound:
@@ -338,17 +351,36 @@ class Call(PyTgCalls):
             asyncio.create_task(start_vc_monitoring(chat_id))
         except Exception:
             pass
-        if await is_autoend():
-            counter[chat_id] = {}
-            users = len(await assistant.get_participants(chat_id))
-            if users == 1:
-                autoend[chat_id] = datetime.now() + timedelta(minutes=1)
+        autoend.pop(chat_id, None)
+        counter.pop(chat_id, None)
 
     async def change_stream(self, client: PyTgCalls, chat_id: int):
         check = db.get(chat_id)
         popped = None
         loop = await get_loop(chat_id)
         try:
+            # Guard against premature StreamEnded within first 15s of a full track
+            if check and len(check) > 0 and loop == 0:
+                cur = check[0]
+                played_sec = int(cur.get("played", 0))
+                total_sec = int(cur.get("seconds", 0))
+                cur_file = str(cur.get("file", ""))
+                if (
+                    total_sec > 30
+                    and played_sec < 15
+                    and not cur.get("_recovered")
+                    and cur_file
+                    and os.path.exists(cur_file)
+                ):
+                    cur["_recovered"] = True
+                    video_mode = str(cur.get("streamtype", "")) == "video"
+                    seek_arg = f"-ss {max(0, played_sec)}" if played_sec > 2 else None
+                    rec_stream = self._build_stream(cur_file, video=video_mode, ffmpeg=seek_arg)
+                    await self._play_on_assistant(client, chat_id, rec_stream)
+                    LOGGER(__name__).info(
+                        f"[change_stream] Recovered premature StreamEnded at {played_sec}s/{total_sec}s for chat {chat_id}"
+                    )
+                    return
             if loop == 0:
                 popped = check.pop(0)
             else:
@@ -377,7 +409,11 @@ class Call(PyTgCalls):
                             autoplay_video = popped.get("streamtype", "audio") == "video"
                             # Download BEFORE clearing queue to avoid losing state on failure
                             file_path, direct = await YouTube.download(
-                                new_vidid, None, videoid=True, video=autoplay_video
+                                new_vidid,
+                                None,
+                                videoid=True,
+                                video=autoplay_video,
+                                title=details.get("title"),
                             )
                             if not file_path:
                                 raise ValueError("Autoplay download returned None")

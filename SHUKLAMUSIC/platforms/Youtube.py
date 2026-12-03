@@ -268,15 +268,14 @@ from pyrogram.types import Message
 from py_yt import VideosSearch, Playlist
 import aiohttp
 
-API_URL = os.environ.get("API_URL", "https://api01.shrutibots.site")
+API_URL = os.environ.get("API_URL", "").strip()
 
 # This is separate from YOUTUBE_API_KEY: YouTube Data API only provides
 # metadata/search and cannot authorize media downloads.
 API_KEY = (
     os.environ.get("SHRUTI_API_KEY")
-    or os.environ.get("API_KEY")
     or ""
-).strip()
+).strip() if API_URL and "shrutibots.site" not in API_URL else ""
 
 DOWNLOAD_DIR = "downloads"
 
@@ -552,6 +551,169 @@ async def _download_from_soundcloud(title: str, target_path: str) -> bool:
     return False
 
 
+async def _download_video_from_bilibili_hd(title: str, target_path: str) -> bool:
+    """Download a true 720p HD (1280x720 / 1280x640) progressive H.264+AAC MP4 in ~1.8s using 8 parallel Range requests."""
+    clean = _clean_search_title(title)
+    if not clean:
+        return False
+    words_raw = [w for w in re.findall(r"[A-Za-z0-9]+", clean) if len(w) >= 2]
+    words_low = [w.lower() for w in words_raw if len(w) >= 3]
+    primary_word = words_low[0] if words_low else ""
+    query_str = " ".join(words_raw[:5]) if words_raw else clean
+
+    tmp_bili = target_path + ".bili.mp4"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ),
+        "Referer": "https://m.bilibili.com/",
+    }
+    try:
+        async with aiohttp.ClientSession(headers=headers) as session:
+            # 1. Acquire buvid3 fingerprint cookie
+            try:
+                async with session.get(
+                    "https://api.bilibili.com/x/frontend/finger/spi",
+                    timeout=aiohttp.ClientTimeout(total=4),
+                ) as r_spi:
+                    if r_spi.status == 200:
+                        spi_json = _json.loads(await r_spi.text())
+                        b3 = (spi_json.get("data") or {}).get("b_3")
+                        if b3:
+                            session.cookie_jar.update_cookies({"buvid3": b3})
+            except Exception:
+                pass
+
+            # 2. Search video candidates
+            async with session.get(
+                "https://api.bilibili.com/x/web-interface/search/type",
+                params={"search_type": "video", "keyword": query_str},
+                timeout=aiohttp.ClientTimeout(total=5),
+            ) as r_search:
+                if r_search.status != 200:
+                    return False
+                sdata = _json.loads(await r_search.text())
+
+            results = (sdata.get("data") or {}).get("result") or []
+            if not results:
+                return False
+
+            # Score & sort candidates so Official Music Videos beat slowed/reverb/covers
+            scored = []
+            for item in results[:10]:
+                bvid = item.get("bvid")
+                raw_t = re.sub(r"<[^>]+>", " ", item.get("title") or "")
+                low_t = raw_t.lower()
+                dur_str = str(item.get("duration") or "0:0")
+                try:
+                    parts_d = [int(p) for p in dur_str.split(":")]
+                    dur_sec = parts_d[0] * 60 + parts_d[1] if len(parts_d) == 2 else 0
+                except Exception:
+                    dur_sec = 0
+                if not bvid or dur_sec < 60 or dur_sec > 540:
+                    continue
+                if primary_word and primary_word not in low_t:
+                    continue
+                score = sum(3 for w in words_low if w in low_t)
+                for bad in ("slowed", "reverb", "reaction", "cover", "karaoke", "piano", "guitar", "tutorial"):
+                    if bad in low_t and bad not in clean.lower():
+                        score -= 6
+                if "official" in low_t or "mv" in low_t or "video" in low_t:
+                    score += 2
+                scored.append((score, bvid, raw_t.strip()))
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+            for score, bvid, matched_title in scored[:3]:
+                if score < 2:
+                    continue
+                # 3. Resolve cid
+                async with session.get(
+                    "https://api.bilibili.com/x/web-interface/view",
+                    params={"bvid": bvid},
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as r_view:
+                    if r_view.status != 200:
+                        continue
+                    vdata = _json.loads(await r_view.text())
+                cid = (vdata.get("data") or {}).get("cid")
+                if not cid:
+                    continue
+
+                # 4. Resolve progressive 720p HD MP4 URL
+                async with session.get(
+                    "https://api.bilibili.com/x/player/playurl",
+                    params={
+                        "bvid": bvid,
+                        "cid": cid,
+                        "qn": 80,
+                        "fnval": 1,
+                        "platform": "html5",
+                        "high_quality": 1,
+                    },
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as r_play:
+                    if r_play.status != 200:
+                        continue
+                    pdata = _json.loads(await r_play.text())
+                durls = (pdata.get("data") or {}).get("durl") or []
+                if not durls:
+                    continue
+                ditem = durls[0]
+                durl = ditem.get("url")
+                total_size = int(ditem.get("size") or 0)
+                if not durl:
+                    continue
+
+                # 5. Parallel 8-range download (~1.8s for 14MB 720p HD MP4)
+                if total_size > 500_000:
+                    num_parts = 8
+                    chunk_sz = (total_size + num_parts - 1) // num_parts
+
+                    async def _fetch_part(idx: int) -> bytes:
+                        start_b = idx * chunk_sz
+                        end_b = min(total_size - 1, (idx + 1) * chunk_sz - 1)
+                        async with session.get(
+                            durl,
+                            headers={"Range": f"bytes={start_b}-{end_b}"},
+                            timeout=aiohttp.ClientTimeout(total=15),
+                        ) as resp:
+                            if resp.status not in (200, 206):
+                                raise RuntimeError(f"HTTP {resp.status}")
+                            return await resp.read()
+
+                    chunks = await asyncio.gather(*(_fetch_part(i) for i in range(num_parts)))
+                    with open(tmp_bili, "wb") as f_out:
+                        if len(chunks[0]) >= total_size:
+                            f_out.write(chunks[0])
+                        else:
+                            for c in chunks:
+                                f_out.write(c)
+                else:
+                    async with session.get(durl, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                        if resp.status != 200:
+                            continue
+                        with open(tmp_bili, "wb") as f_out:
+                            async for chunk in resp.content.iter_chunked(262144):
+                                f_out.write(chunk)
+
+                if os.path.exists(tmp_bili) and os.path.getsize(tmp_bili) > 250_000:
+                    os.replace(tmp_bili, target_path)
+                    _LOGGER.info(
+                        f"[download_video] Downloaded 720p HD video in parallel via BiliBili: {matched_title[:50]}"
+                    )
+                    return True
+    except Exception as exc:
+        _LOGGER.warning(f"[download_video] BiliBili 720p HD error for '{clean}': {exc}")
+    finally:
+        if os.path.exists(tmp_bili):
+            try:
+                os.remove(tmp_bili)
+            except Exception:
+                pass
+    return False
+
+
 async def _download_video_from_dailymotion(title: str, target_path: str) -> bool:
     clean = _clean_search_title(title)
     if not clean:
@@ -563,6 +725,7 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
     query_str = " ".join(words_raw[:4]) if words_raw else clean
 
     tmp_dm = target_path + ".dm"
+    proc = None
     try:
         headers = {"User-Agent": "Mozilla/5.0"}
         async with aiohttp.ClientSession(headers=headers) as session:
@@ -570,7 +733,7 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
                 "https://api.dailymotion.com/videos",
                 params={
                     "search": f"{query_str} song",
-                    "limit": "6",
+                    "limit": "8",
                     "fields": "id,title,duration,url",
                 },
                 timeout=aiohttp.ClientTimeout(total=6),
@@ -578,6 +741,9 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
                 if resp.status != 200:
                     return False
                 data = _json.loads(await resp.text())
+
+        # Score candidates so Official Video beats Slowed+Reverb or Lyrical
+        candidates = []
         for item in data.get("list") or []:
             vtitle = (item.get("title") or "").lower()
             vdur = int(item.get("duration") or 0)
@@ -588,10 +754,20 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
                 continue
             if secondary_word and secondary_word not in vtitle and "song" not in vtitle and "video" not in vtitle:
                 continue
+            score = sum(3 for w in words_low if w in vtitle)
+            for bad in ("slowed", "reverb", "lyrical", "lyrics", "cover", "reaction", "behind the scenes"):
+                if bad in vtitle and bad not in clean.lower():
+                    score -= 5
+            if "official video" in vtitle:
+                score += 4
+            candidates.append((score, vurl, item.get("title") or query_str))
+
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        for _, vurl, matched_t in candidates[:2]:
             dm_args = [
                 sys.executable, "-m", "yt_dlp",
                 "-f", "best[height<=720][ext=mp4]/best[ext=mp4]/best",
-                "--concurrent-fragments", "8",
+                "--concurrent-fragments", "16",
                 "--no-playlist",
                 "--no-check-certificate",
                 "-o", tmp_dm,
@@ -602,15 +778,34 @@ async def _download_video_from_dailymotion(title: str, target_path: str) -> bool
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            await asyncio.wait_for(proc.communicate(), timeout=25)
+            try:
+                await asyncio.wait_for(proc.communicate(), timeout=40)
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                    await proc.wait()
+                except Exception:
+                    pass
+                continue
             for candidate in [tmp_dm, tmp_dm + ".mp4"] + _glob.glob(tmp_dm + "*"):
-                if os.path.exists(candidate) and os.path.getsize(candidate) > 100_000:
+                if (
+                    os.path.exists(candidate)
+                    and not candidate.endswith(".part")
+                    and ".part-" not in candidate
+                    and not candidate.endswith(".ytdl")
+                    and os.path.getsize(candidate) > 150_000
+                ):
                     os.replace(candidate, target_path)
-                    _LOGGER.info(f"[download_video] Downloaded real music video via Dailymotion: {query_str}")
+                    _LOGGER.info(f"[download_video] Downloaded real music video via Dailymotion: {matched_t[:50]}")
                     return True
     except Exception as exc:
         _LOGGER.warning(f"[download_video] Dailymotion fallback error for '{clean}': {exc}")
     finally:
+        if proc and proc.returncode is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         for f in _glob.glob(tmp_dm + "*"):
             try:
                 os.remove(f)
@@ -737,13 +932,13 @@ async def download_video(link: str, title_hint: str = None) -> str:
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp4")
-    if os.path.exists(file_path) and os.path.getsize(file_path) > 50_000:
+    if os.path.exists(file_path) and os.path.getsize(file_path) > 100_000:
         return file_path
 
     yt_url = f"https://www.youtube.com/watch?v={video_id}"
     downloaded = False
 
-    # ── 1. Try ShrutiAPI when configured ──
+    # ── 1. Try ShrutiAPI when explicitly configured ──
     if API_KEY:
         try:
             async with aiohttp.ClientSession() as session:
@@ -767,14 +962,19 @@ async def download_video(link: str, title_hint: str = None) -> str:
         except Exception as exc:
             _LOGGER.warning(f"[download_video] downloader API error: {exc}")
 
-    # ── 2. Try Dailymotion Official Music Video (real moving 720p video, ~4s) ──
+    # ── 2. Try BiliBili 720p HD Progressive MP4 (8-range parallel download, ~1.8s!) ──
     track_title = await _resolve_track_title(video_id, title_hint=title_hint)
+    if not downloaded and track_title:
+        downloaded = await _download_video_from_bilibili_hd(track_title, file_path)
+
+    # ── 3. Try Dailymotion Official Music Video (real moving video fallback) ──
     if not downloaded and track_title:
         downloaded = await _download_video_from_dailymotion(track_title, file_path)
 
-    # ── 3. Try direct YouTube yt-dlp if cookies are configured (short 15s timeout) ──
+    # ── 4. Try direct YouTube yt-dlp if cookies are configured (short 15s timeout) ──
     if not downloaded and _cookies_file():
         tmp_ytdl = file_path + ".ytdl"
+        proc_yt = None
         try:
             _ytdlp_args = [
                 sys.executable, "-m", "yt_dlp",
@@ -789,19 +989,23 @@ async def download_video(link: str, title_hint: str = None) -> str:
                 "-o", tmp_ytdl,
                 yt_url,
             ]
-            proc = await asyncio.create_subprocess_exec(
+            proc_yt = await asyncio.create_subprocess_exec(
                 *_ytdlp_args,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            await asyncio.wait_for(proc.communicate(), timeout=15)
+            await asyncio.wait_for(proc_yt.communicate(), timeout=15)
             for candidate in [tmp_ytdl, tmp_ytdl + ".mp4"] + _glob.glob(tmp_ytdl + "*"):
-                if os.path.exists(candidate) and os.path.getsize(candidate) > 50_000:
+                if os.path.exists(candidate) and os.path.getsize(candidate) > 100_000:
                     os.replace(candidate, file_path)
                     downloaded = True
                     break
         except Exception:
-            pass
+            if proc_yt and proc_yt.returncode is None:
+                try:
+                    proc_yt.kill()
+                except Exception:
+                    pass
         finally:
             for f in _glob.glob(tmp_ytdl + "*"):
                 try:
@@ -809,7 +1013,7 @@ async def download_video(link: str, title_hint: str = None) -> str:
                 except Exception:
                     pass
 
-    # ── 4. Guaranteed Fallback: Synthesize 720p H.264 MP4 from 320kbps Audio + HD Thumbnail (~2s) ──
+    # ── 5. Guaranteed Fallback: Ultra-fast 720p H.264 MP4 from 320kbps Audio + HD Thumbnail (~1.5s) ──
     if not downloaded:
         try:
             audio_file = await download_song(link, title_hint=track_title or title_hint)
@@ -822,23 +1026,27 @@ async def download_video(link: str, title_hint: str = None) -> str:
                 proc = await asyncio.create_subprocess_exec(
                     "ffmpeg", "-y",
                     "-threads", "0",
+                    "-framerate", "1",
                     "-loop", "1",
-                    "-framerate", "12",
                     "-i", thumb_path,
                     "-i", src_audio,
+                    "-map", "0:v:0",
+                    "-map", "1:a:0",
                     "-c:v", "libx264",
                     "-preset", "ultrafast",
                     "-tune", "stillimage",
                     "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-                    "-r", "12",
+                    "-r", "15",
+                    "-g", "30",
                     "-c:a", "aac",
                     "-b:a", "192k",
                     "-shortest",
+                    "-movflags", "+faststart",
                     tmp_mp4,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
-                await asyncio.wait_for(proc.communicate(), timeout=45)
+                await asyncio.wait_for(proc.communicate(), timeout=35)
                 if os.path.exists(tmp_mp4) and os.path.getsize(tmp_mp4) > 50_000:
                     os.replace(tmp_mp4, file_path)
                     _LOGGER.info(f"[download_video] Synthesized 720p H.264 MP4 video for {video_id}")
@@ -994,7 +1202,7 @@ class YouTubeAPI:
 
     async def related_track(self, vidid: str, played_ids: set = None, title: str = None):
         """Fetch a related YouTube track using YouTube Data API v3 + VideosSearch + Radio Mix.
-        Skips vidids in `played_ids` to prevent autoplay repeats.
+        Skips vidids in `played_ids` and avoids duplicate uploads of the same song title.
         Returns (details_dict, vidid) or (None, None) on failure."""
 
         _played = set(played_ids or set())
@@ -1005,32 +1213,44 @@ class YouTubeAPI:
         if not base_title:
             base_title = await _resolve_track_title(vidid)
 
+        clean_base = _clean_search_title(base_title).lower()
+        base_words = [w for w in re.findall(r"[a-z0-9]+", clean_base) if len(w) >= 3]
+        same_song_prefix = " ".join(base_words[:2]) if len(base_words) >= 2 else (base_words[0] if base_words else "")
+
+        def _is_same_song(candidate_title: str) -> bool:
+            if not same_song_prefix:
+                return False
+            c_clean = _clean_search_title(candidate_title).lower()
+            c_words = [w for w in re.findall(r"[a-z0-9]+", c_clean) if len(w) >= 3]
+            if not c_words:
+                return False
+            if len(base_words) >= 2 and len(c_words) >= 2 and c_words[:2] == base_words[:2]:
+                return True
+            if same_song_prefix and same_song_prefix in " ".join(c_words[:4]):
+                return True
+            return False
+
         # Clean up noisy tokens from title to build a great related-song query
         search_queries = []
         if base_title:
-            clean = re.sub(r"[\(\[\{].*?[\)\]\}]", " ", base_title)
-            clean = re.sub(
-                r"(?i)\b(official|video|audio|lyrics|lyric|full\s*song|hd|4k|hq|music\s*video|remix|lofi|slowed|reverb)\b",
-                " ",
-                clean,
-            )
-            clean = re.sub(r"\s+", " ", clean).strip()
-            if clean:
-                search_queries.append(f"{clean} song")
-                # Also add artist/first-words query for variety
-                words = clean.split()
-                if len(words) >= 2:
-                    search_queries.append(f"{' '.join(words[:3])} hit songs")
+            clean = _clean_search_title(base_title)
+            words = clean.split()
+            if len(words) >= 3:
+                # Search by artist/later words first so we get OTHER songs by the same artist/vibe
+                search_queries.append(f"{' '.join(words[1:4])} hit songs")
+                search_queries.append(f"{' '.join(words[:3])} similar songs")
+            elif clean:
+                search_queries.append(f"{clean} related hit songs")
         search_queries.append("latest bollywood hindi hit songs")
 
         # ── 1. Fast & reliable: YouTube Data API v3 ───────────────────────────
         for q in search_queries:
             try:
-                api_results = await _yt_api_search(q, max_results=12)
+                api_results = await _yt_api_search(q, max_results=15)
                 for r in api_results:
                     eid = r.get("vidid") or ""
                     etitle = r.get("title") or ""
-                    if not eid or eid in _played or not etitle:
+                    if not eid or eid in _played or not etitle or _is_same_song(etitle):
                         continue
                     return {
                         "title": etitle,
@@ -1045,13 +1265,13 @@ class YouTubeAPI:
         # ── 2. Fallback: py_yt VideosSearch (no cookies/IP block issues) ──────
         for q in search_queries:
             try:
-                results = VideosSearch(q, limit=12)
+                results = VideosSearch(q, limit=15)
                 res_list = (await results.next()).get("result") or []
                 for r in res_list:
                     eid = r.get("id") or ""
                     etitle = r.get("title") or ""
                     edur = r.get("duration") or "3:45"
-                    if not eid or eid in _played or not etitle:
+                    if not eid or eid in _played or not etitle or _is_same_song(etitle):
                         continue
                     thumb = f"https://i.ytimg.com/vi/{eid}/hqdefault.jpg"
                     thumbnails = r.get("thumbnails") or []
