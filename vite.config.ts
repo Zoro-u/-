@@ -61,6 +61,10 @@ function readEnvMap(): Record<string, string> {
 }
 
 function writeEnvKey(key: string, value: string) {
+  const current = readEnvMap();
+  if (current[key] === value) {
+    return;
+  }
   const envPath = path.resolve(__dirname, ".env");
   let lines: string[] = [];
   if (fs.existsSync(envPath)) {
@@ -398,5 +402,8 @@ export default defineConfig({
     port: 3000,
     host: "0.0.0.0",
     allowedHosts: true,
+    watch: {
+      ignored: ["**/.env*", "**/cache/**", "**/downloads/**", "**/*.session*", "**/.venv/**"],
+    },
   },
 });
