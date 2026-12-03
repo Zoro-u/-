@@ -49,13 +49,30 @@ async def start_keepalive():
     LOGGER("SHUKLAMUSIC").info(f"Keep-alive server started on port {port}")
 
 
+def _is_secondary_runner() -> bool:
+    """Return True only when this instance is *explicitly* a standby replica.
+
+    Default is PRIMARY. Previously the bot required PRIMARY_RUNNER=1, so any
+    host that did not set that variable (Railway, Koyeb, Heroku, VPS, ...)
+    silently idled in keep-alive mode and the bot never started at all.
+    Set SECONDARY_RUNNER=1 (or PRIMARY_RUNNER=0) to opt into standby mode.
+    """
+    if os.environ.get("SECONDARY_RUNNER", "0").strip().lower() in {"1", "true", "yes"}:
+        return True
+    return os.environ.get("PRIMARY_RUNNER", "").strip() == "0"
+
+
 async def init():
-    if os.environ.get("PRIMARY_RUNNER", "0") != "1":
+    # Start the health/keep-alive server first so platform health checks pass
+    # while Telegram login is still in progress.
+    await start_keepalive()
+
+    if _is_secondary_runner():
         LOGGER("SHUKLAMUSIC").warning(
-            "Secondary/duplicate deployment detected (PRIMARY_RUNNER!=1). "
-            "Standing by in keep-alive mode so the primary server's STRING_SESSION is never duplicated (406 AUTH_KEY_DUPLICATED protection)."
+            "Standby replica mode is ON (SECONDARY_RUNNER=1 / PRIMARY_RUNNER=0). "
+            "This instance only serves health checks and will NOT start the bot. "
+            "Unset that variable to run the bot here."
         )
-        await start_keepalive()
         while True:
             await asyncio.sleep(3600)
 
@@ -92,6 +109,17 @@ async def init():
                 f"Waiting {wait_seconds}s and automatically starting as soon as cooldown expires..."
             )
             await asyncio.sleep(wait_seconds)
+        except Exception as error:
+            # Never crash the whole process on a login hiccup — retry forever.
+            err = f"{type(error).__name__}: {error}"
+            if "AUTH_KEY_DUPLICATED" in err.upper():
+                LOGGER("SHUKLAMUSIC").error(
+                    "Bot token/session is running on another server (AUTH_KEY_DUPLICATED). "
+                    "Stop the other deployment or use a different BOT_TOKEN. Retrying in 60s..."
+                )
+            else:
+                LOGGER("SHUKLAMUSIC").error(f"Bot login failed ({err}). Retrying in 30s...")
+            await asyncio.sleep(60 if "AUTH_KEY_DUPLICATED" in err.upper() else 30)
     for all_module in ALL_MODULES:
         importlib.import_module("SHUKLAMUSIC.plugins" + all_module)
     LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
@@ -144,7 +172,6 @@ async def init():
         await restore_dynamic_sessions()
     except Exception:
         pass
-    await start_keepalive()
     LOGGER("SHUKLAMUSIC").info("Bot fully started!")
     await idle()
     await app.stop()
