@@ -181,14 +181,41 @@ async function startOrRestartBot() {
   });
 
   const envMap = readEnvMap();
-  const token = (envMap.BOT_TOKEN || process.env.BOT_TOKEN || "").trim();
+  const candidates = Array.from(
+    new Set(
+      [process.env.BOT_TOKEN, envMap.BOT_TOKEN]
+        .map((t) => (t || "").trim())
+        .filter(Boolean)
+    )
+  );
+
+  let token = candidates[0] || "";
   state.maskedToken = maskToken(token);
-  state.loggerId = envMap.LOGGER_ID || process.env.LOGGER_ID || "-1005738156199";
-  state.ownerUsername = "@" + (envMap.OWNER_USERNAME || "Dark_ParadiseX").replace(/^@/, "");
+  state.loggerId = process.env.LOGGER_ID || envMap.LOGGER_ID || "-1005738156199";
+  state.ownerUsername = "@" + (process.env.OWNER_USERNAME || envMap.OWNER_USERNAME || "Dark_ParadiseX").replace(/^@/, "");
 
   state.status = "starting";
-  pushLog(`Validating BOT_TOKEN (${state.maskedToken}) with Telegram API...`);
-  const check = await verifyTelegramToken(token);
+  let check: { ok: boolean; rateLimited?: boolean; retryAfter?: number; result?: any; description?: string } = {
+    ok: false,
+    description: "No BOT_TOKEN found in Secrets or .env",
+  };
+
+  for (const candidate of candidates) {
+    state.maskedToken = maskToken(candidate);
+    pushLog(`Validating BOT_TOKEN (${state.maskedToken}) with Telegram API...`);
+    const res = await verifyTelegramToken(candidate);
+    if (res.ok) {
+      token = candidate;
+      check = res;
+      if (envMap.BOT_TOKEN !== candidate) {
+        writeEnvKey("BOT_TOKEN", candidate);
+        envMap.BOT_TOKEN = candidate;
+      }
+      break;
+    }
+    check = res;
+  }
+
   if (!check.ok) {
     state.status = "invalid_token";
     state.botInfo = null;
@@ -206,12 +233,18 @@ async function startOrRestartBot() {
     pushLog(`✅ Token verified for @${check.result.username} (${check.result.first_name}, ID: ${check.result.id})`);
   }
 
+  if (process.env.STRING_SESSION && process.env.STRING_SESSION.trim()) {
+    writeEnvKey("STRING_SESSION", process.env.STRING_SESSION.trim());
+    envMap.STRING_SESSION = process.env.STRING_SESSION.trim();
+  }
+
   const pyExec = await ensurePythonEnv();
   pushLog(`Spawning bot with ${pyExec} -m SHUKLAMUSIC ...`);
 
   const childEnv = {
-    ...process.env,
     ...envMap,
+    ...process.env,
+    BOT_TOKEN: token,
     PYTHONUNBUFFERED: "1",
   };
 
