@@ -169,11 +169,16 @@ async function startOrRestartBot() {
   if (botProcess) {
     try {
       pushLog(`Stopping previous bot process (PID ${botProcess.pid})...`);
-      botProcess.kill("SIGTERM");
+      botProcess.kill("SIGKILL");
     } catch {}
     botProcess = null;
     state.pid = null;
   }
+  await new Promise<void>((resolve) => {
+    const killer = spawn("pkill", ["-9", "-f", "SHUKLAMUSIC"]);
+    killer.on("close", () => resolve());
+    killer.on("error", () => resolve());
+  });
 
   const envMap = readEnvMap();
   const token = (envMap.BOT_TOKEN || process.env.BOT_TOKEN || "").trim();
