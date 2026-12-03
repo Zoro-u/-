@@ -182,6 +182,55 @@ File: `SHUKLAMUSIC/core/git.py`
 
 ---
 
+## 7. "Playback Error — 3 tries ke baad bhi song chalu nahi hua"
+
+### Symptom
+
+Har `/play` pe ye error aata tha:
+
+```
+❌ Playback Error
+3 tries ke baad bhi song chalu nahi hua.
+try: /reboot, VC restart, thodi der baad dobara
+```
+
+### Root cause (3 bugs ek saath)
+
+1. **Retry loop bekaar tha.** `join_call()` 3 baar retry karta tha par har baar
+   **bilkul wahi stream** banata tha. Deterministic failure (jaise 1080p video
+   reject) 3 baar bhi wahi fail hoga — retry ka koi matlab nahi.
+2. **`ntgcalls` unpinned tha.** `requirements.txt` me sirf `ntgcalls` tha,
+   jabki `py-tgcalls==2.2.0` ko `ntgcalls<3.0.0` chahiye. PyPI pe latest
+   `ntgcalls` **3.0.7** hai — API/ABI mismatch se `play()` har baar fail.
+3. **`/reboot` asli reboot nahi karta tha.** Sirf queue clear + stream stop.
+   PyTgCalls session restart hi nahi hota tha, to toota connection toota hi
+   rehta tha aur agli `/play` phir wahi error.
+
+### Fix
+
+- **Fallback ladder** in `join_call()`:
+  `FHD 1080p video` → `HD 720p video` → **audio only**, har level pe 2 attempts.
+  Video reject ho jaye to bhi gaana **audio me chal jaayega**.
+- **`_build_stream(quality=...)`** — `fhd` / `hd` / `audio`, enums safely
+  `getattr` se.
+- **`_validate_source()`** — play se pehle file exist + size >= 1KB check.
+- **Real traceback logging** — `LOGGER.exception()` se asli wajah logs me.
+- **`requirements.txt`**: `ntgcalls>=2.1.0,<3.0.0`.
+- **`restart_assistant(chat_id)`** — `leave_call` → `stop()` → `start()`.
+- **`/reboot` ab sach me restart karta hai** (normal + CMODE chat).
+- `add_active_video_chat()` sirf tab jab asli me video chala ho.
+
+Files: `SHUKLAMUSIC/core/call.py`, `SHUKLAMUSIC/plugins/tools/reload.py`,
+`requirements.txt`
+
+### Agar phir bhi aaye
+
+Logs me ab asli reason dikhega: `[join_call] ... (quality=fhd, attempt 1/2)`.
+Sabse common wajah: **assistant account group me member nahi** ya uske paas
+video-chat permission nahi. Assistant ko group me add karke admin banao.
+
+---
+
 ## Commit History
 
 | Commit | Kya |
@@ -191,6 +240,8 @@ File: `SHUKLAMUSIC/core/git.py`
 | `a0bc8d4` | PR #2 merge |
 | `60e74b9` | Railway startup fix (PRIMARY_RUNNER gate) + git.py logging |
 | `3fb8481` | PR #3 merge |
+| `c878146` | FIXES.md add (PR #4) |
+| `076152c` | Playback Error fix: quality fallback ladder + ntgcalls pin + real /reboot |
 
 ## Deploy Checklist
 
@@ -203,3 +254,5 @@ File: `SHUKLAMUSIC/core/git.py`
 - [ ] Gaana khatam hone tak assistant VC me rehta hai
 - [ ] Autoplay me naye gaane aate hain (repeat nahi)
 - [ ] VPlay HD 1080p me chalta hai (flashing nahi)
+- [ ] `/play` pe "Playback Error" nahi aata (audio fallback bhi kaam karta hai)
+- [ ] `/reboot` ke baad playback recover ho jaata hai
