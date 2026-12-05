@@ -1,5 +1,5 @@
 # -----------------------------------------------
-# 🔸 ROSUMI MUSIC BOT — Dynamic Session Manager & In-Bot Session Generator
+# 🔸 BADDIE MUSIC — Dynamic Session Manager & In-Bot Session Generator
 # Add / generate / remove / list userbot sessions on the fly
 # Owner & Sudoers — no restart needed
 # -----------------------------------------------
@@ -107,7 +107,7 @@ async def _start_dynamic_client(session_string: str, slot: int) -> tuple[bool, s
         client.username = me.username or "N/A"
 
         try:
-            await client.join_chat("DarkParadiseXNetwork")
+            await client.join_chat("Hadesleague")
         except Exception:
             pass
 

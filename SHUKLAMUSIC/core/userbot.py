@@ -90,7 +90,7 @@ class Userbot(Client):
 
     async def _on_assistant_one_started(self):
         try:
-            await self.one.join_chat("DarkParadiseXNetwork")
+            await self.one.join_chat("Hadesleague")
         except Exception:
             pass
         if 1 not in assistants:
@@ -190,7 +190,7 @@ class Userbot(Client):
             try:
                 await self.two.start()
                 try:
-                    await self.two.join_chat("DarkParadiseXNetwork")
+                    await self.two.join_chat("Hadesleague")
                 except:
                     pass
                 assistants.append(2)
@@ -212,8 +212,8 @@ class Userbot(Client):
         if config.STRING3:
             await self.three.start()
             try:
-                await self.three.join_chat("DarkParadiseXNetwork")
-                await self.three.join_chat("DarkParadiseXNetwork")
+                await self.three.join_chat("Hadesleague")
+                await self.three.join_chat("Hadesleague")
             except:
                 pass
             assistants.append(3)
@@ -233,8 +233,8 @@ class Userbot(Client):
         if config.STRING4:
             await self.four.start()
             try:
-                await self.four.join_chat("DarkParadiseXNetwork")
-                await self.four.join_chat("DarkParadiseXNetwork")
+                await self.four.join_chat("Hadesleague")
+                await self.four.join_chat("Hadesleague")
             except:
                 pass
             assistants.append(4)
@@ -254,8 +254,8 @@ class Userbot(Client):
         if config.STRING5:
             await self.five.start()
             try:
-                await self.five.join_chat("DarkParadiseXNetwork")
-                await self.five.join_chat("DarkParadiseXNetwork")
+                await self.five.join_chat("Hadesleague")
+                await self.five.join_chat("Hadesleague")
             except:
                 pass
             assistants.append(5)
@@ -275,7 +275,7 @@ class Userbot(Client):
         if config.STRING6:
             await self.six.start()
             try:
-                await self.six.join_chat("DarkParadiseXNetwork")
+                await self.six.join_chat("Hadesleague")
             except:
                 pass
             assistants.append(6)
@@ -295,7 +295,7 @@ class Userbot(Client):
         if config.STRING7:
             await self.seven.start()
             try:
-                await self.seven.join_chat("DarkParadiseXNetwork")
+                await self.seven.join_chat("Hadesleague")
             except:
                 pass
             assistants.append(7)

@@ -57,7 +57,7 @@ def stream_markup_timer(_, chat_id, played, dur, videoid=None, autoplay=False):
     display_dur = dur if (dur and dur not in ("-", "")) else "Live"
 
     # Bar fills proportionally: 12 steps across the full song duration so it
-    # reaches DARKPARADISE❤️‍🔥 exactly at the end — works for any song length.
+    # reaches BADDIE MUSIC ❤️‍🔥 exactly at the end — works for any song length.
     # step 0 = just started, step 11 = song ≥ 11/12 done (bar fully filled).
     if duration_sec > 0:
         step = min(11, int(played_sec / duration_sec * 12))

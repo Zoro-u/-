@@ -22,7 +22,7 @@ from pyrogram.errors import FloodWait
 # ── Keep-alive web server ─────────────────────────────────────────────────────
 async def _ping(request):
     return web.Response(
-        text='{"status":"ok","bot":"ROSUMI MUSIC BOT"}',
+        text='{"status":"ok","bot":"BADDIE MUSIC"}',
         content_type="application/json",
     )
 

@@ -62,58 +62,42 @@ def start_panel(_):
 
 
 def private_panel(_):
-    buttons = [
+    return [
         [
             InlineKeyboardButton(
                 text=_["S_B_3"],
                 url=f"https://t.me/{app.username}?startgroup=true",
                 style=ButtonStyle.PRIMARY,
-                icon_custom_emoji_id=_E_SPARK
+                icon_custom_emoji_id=_E_SPARK,
             )
-        ],
-    ]
-    buttons.append(
-        [
-            InlineKeyboardButton(
-                text="🎵 ᴍɪɴɪ ᴀᴘᴘ",
-                callback_data="mini_app_soon",
-                style=ButtonStyle.PRIMARY,
-                icon_custom_emoji_id=_E_DIAMOND,
-            )
-        ]
-    )
-    buttons.extend(
-        [
-        [
-            InlineKeyboardButton(
-                text=_["S_B_6"],
-                url=config.SUPPORT_CHANNEL,
-                style=ButtonStyle.SUCCESS,
-                icon_custom_emoji_id=_E_UPDATE
-            ),
-            InlineKeyboardButton(
-                text=_["S_B_2"],
-                url=config.SUPPORT_CHAT,
-                style=ButtonStyle.DANGER,
-                icon_custom_emoji_id=_E_SUPPORT
-            ),
         ],
         [
             InlineKeyboardButton(
                 text=_["S_B_4"],
                 callback_data="show_help_private",
                 style=ButtonStyle.SUCCESS,
-                icon_custom_emoji_id=_E_BULB
+                icon_custom_emoji_id=_E_BULB,
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text=_["S_B_6"],
+                url=config.SUPPORT_CHANNEL,
+                style=ButtonStyle.PRIMARY,
+                icon_custom_emoji_id=_E_UPDATE,
+            ),
+            InlineKeyboardButton(
+                text=_["S_B_2"],
+                url=config.SUPPORT_CHAT,
+                style=ButtonStyle.SUCCESS,
+                icon_custom_emoji_id=_E_SUPPORT,
             ),
         ],
         [
             InlineKeyboardButton(
-                text=_["S_B_5"],
-                url=f"https://t.me/{_clean_username(config.OWNER_USERNAME)}",
-                style=ButtonStyle.DANGER,
-                icon_custom_emoji_id=_E_CROWN
-            ),
+                text=_["S_B_7"],
+                url=config.UPSTREAM_REPO,
+                style=ButtonStyle.PRIMARY,
+            )
         ],
-        ]
-    )
-    return buttons
+    ]

@@ -315,7 +315,7 @@ async def get_welcome_caption(msg_type, default_text, user, bot, chat=None):
         if not text:
             return text
         text = text.replace("https://t.me/II_NOBITA_X_PRIME_II", BRAND_LINK)
-        text = text.replace("https://t.me/Dark_ParadiseX", BRAND_LINK)
+        text = text.replace("https://t.me/hades", BRAND_LINK)
         text = text.replace(
             "𝚴 𝐎 𝐁 𝚰 𝐓 𝚲 𝐗 𝚸 𝐑 𝐈 𝐌 𝐄❤️‍🔥",
             BRAND_NAME,
@@ -374,7 +374,7 @@ async def start_pm(client, message: Message, _):
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖 🚀</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("<b>👑 𝗢𝗪𝗡𝗘𝗥 👑</b>")
+        await loading_1.edit_text("<b>𓆰 ⌯ ῞ 𝑯 𝒂 𝒅 𝒆 𝒔 ῞ » 𓆪ꪾ⇢/𝟑 ｡ ⇢🜲 𝛿⋏ꪀ⋏𝛕⋏ꪀι » 𓆪ꪾ</b>")
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>sᴛᴀʀᴛᴇᴅ!🚀</b>")
         await asyncio.sleep(0.3)

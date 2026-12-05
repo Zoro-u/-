@@ -136,7 +136,7 @@ async def _file_reports(chat_id: int, msg_id: int, category: str):
                     peer=peer,
                     id=[msg_id],
                     reason=reason,
-                    message=f"Automated report: {category} detected by ROSUMI MUSIC BOT",
+                    message=f"Automated report: {category} detected by BADDIE MUSIC",
                 )
             )
             success += 1

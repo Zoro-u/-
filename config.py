@@ -26,7 +26,7 @@ API_HASH = getenv("API_HASH") or getenv("TELEGRAM_API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 
 # Bot and owner info
-OWNER_USERNAME = getenv("OWNER_USERNAME", "Dark_ParadiseX").lstrip("@")
+OWNER_USERNAME = getenv("OWNER_USERNAME", "hades").lstrip("@")
 BOT_USERNAME = getenv("BOT_USERNAME", "BaddieMusicBot").lstrip("@")
 BOT_NAME = getenv("BOT_NAME", "𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖")
 ASSUSERNAME = getenv("ASSUSERNAME", "").lstrip("@")
@@ -66,10 +66,10 @@ GIT_TOKEN = (
 
 # Support
 SUPPORT_CHANNEL = getenv(
-    "SUPPORT_CHANNEL", "https://t.me/DarkParadiseXNetwork"
+    "SUPPORT_CHANNEL", "https://t.me/Hadesleague"
 )  # Network button
 SUPPORT_CHAT = getenv(
-    "SUPPORT_CHAT", "https://t.me/+hsC-N07FDhA2NmY1"
+    "SUPPORT_CHAT", "https://t.me/hades"
 )  # My home button
 
 # Assistant settings
@@ -124,11 +124,12 @@ LOG_GROUP_ID = int(getenv("LOG_GROUP_ID", getenv("LOGGER_ID", "0")))
 SUPPORT_GROUP = getenv("SUPPORT_GROUP", SUPPORT_CHAT)
 
 # Image URLs
-SHASHANK_IMG = getenv("SHASHANK_IMG", "https://files.catbox.moe/ky6ln3.jpg").split(",") if "," in getenv("SHASHANK_IMG", "") else [getenv("SHASHANK_IMG", "https://files.catbox.moe/ky6ln3.jpg")]
+BRAND_IMAGE = "SHUKLAMUSIC/assets/baddie_music_logo.jpg"
+SHASHANK_IMG = getenv("SHASHANK_IMG", BRAND_IMAGE).split(",") if "," in getenv("SHASHANK_IMG", "") else [getenv("SHASHANK_IMG", BRAND_IMAGE)]
 
 # Rotating start media (used by the /start command)
 _DEFAULT_START_MEDIA = [
-    "https://files.catbox.moe/etnbbi.mp4",
+    BRAND_IMAGE,
 ]
 START_MEDIA = (
     [u.strip() for u in getenv("START_MEDIA", "").split(",") if u.strip()]
@@ -137,27 +138,25 @@ START_MEDIA = (
 )
 # Existing help/reload handlers send photo messages only.
 START_PICS = [u for u in START_MEDIA if not u.lower().endswith((".mp4", ".m4v", ".mov"))] or [
-    "https://files.catbox.moe/xsghmf.jpg",
-    "https://files.catbox.moe/ggza0a.jpg",
-    "https://files.catbox.moe/4gyln0.jpg",
+    BRAND_IMAGE,
 ]
 
 PING_VIDEO_URL = getenv("PING_VIDEO_URL", "https://files.catbox.moe/bdqzje.mp4")
 
-START_IMG_URL = getenv("START_IMG_URL", START_MEDIA[0])
-PING_IMG_URL = getenv("PING_IMG_URL", "https://files.catbox.moe/bdqzje.mp4")
-PLAYLIST_IMG_URL = getenv("PLAYLIST_IMG_URL", "https://files.catbox.moe/booqz5.jpg")
-STATS_IMG_URL = getenv("STATS_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
-TELEGRAM_AUDIO_URL = getenv("TELEGRAM_AUDIO_URL", "https://files.catbox.moe/ifgkkl.jpg")
-TELEGRAM_VIDEO_URL = getenv("TELEGRAM_VIDEO_URL", "https://files.catbox.moe/qm6b0n.jpg")
-STREAM_IMG_URL = getenv("STREAM_IMG_URL", "https://files.catbox.moe/ap3m1t.png")
-SOUNCLOUD_IMG_URL = getenv("SOUNCLOUD_IMG_URL", "https://files.catbox.moe/0k863e.png")
-YOUTUBE_IMG_URL = getenv("YOUTUBE_IMG_URL", "https://files.catbox.moe/vp5hg5.png")
-SPOTIFY_ARTIST_IMG_URL = getenv("SPOTIFY_ARTIST_IMG_URL", "https://files.catbox.moe/ky6ln3.jpg")
-SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "https://files.catbox.moe/booqz5.jpg")
-SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
-GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", "https://files.catbox.moe/apbxin.jpg")
-WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", "https://files.catbox.moe/a86v1l.png")
+START_IMG_URL = getenv("START_IMG_URL", BRAND_IMAGE)
+PING_IMG_URL = getenv("PING_IMG_URL", BRAND_IMAGE)
+PLAYLIST_IMG_URL = getenv("PLAYLIST_IMG_URL", BRAND_IMAGE)
+STATS_IMG_URL = getenv("STATS_IMG_URL", BRAND_IMAGE)
+TELEGRAM_AUDIO_URL = getenv("TELEGRAM_AUDIO_URL", BRAND_IMAGE)
+TELEGRAM_VIDEO_URL = getenv("TELEGRAM_VIDEO_URL", BRAND_IMAGE)
+STREAM_IMG_URL = getenv("STREAM_IMG_URL", BRAND_IMAGE)
+SOUNCLOUD_IMG_URL = getenv("SOUNCLOUD_IMG_URL", BRAND_IMAGE)
+YOUTUBE_IMG_URL = getenv("YOUTUBE_IMG_URL", BRAND_IMAGE)
+SPOTIFY_ARTIST_IMG_URL = getenv("SPOTIFY_ARTIST_IMG_URL", BRAND_IMAGE)
+SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", BRAND_IMAGE)
+SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", BRAND_IMAGE)
+GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", BRAND_IMAGE)
+WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", BRAND_IMAGE)
 BRAND_NAME = getenv("BRAND_NAME", "𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖")
 MUST_JOIN = getenv("MUST_JOIN", "")
 

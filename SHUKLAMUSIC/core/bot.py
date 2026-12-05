@@ -84,7 +84,7 @@ class SHUKLA(Client):
 
         if saved_session and saved_prefix == token_prefix:
             super().__init__(
-                name="RosumiMusicBot",
+                name="BaddieMusicBot",
                 api_id=config.API_ID,
                 api_hash=config.API_HASH,
                 session_string=saved_session,
@@ -93,7 +93,7 @@ class SHUKLA(Client):
             )
         else:
             super().__init__(
-                name="RosumiMusicBot",
+                name="BaddieMusicBot",
                 api_id=config.API_ID,
                 api_hash=config.API_HASH,
                 bot_token=config.BOT_TOKEN,

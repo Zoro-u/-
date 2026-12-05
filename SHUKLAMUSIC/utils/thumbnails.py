@@ -18,12 +18,12 @@ import aiohttp
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 import asyncio
 import yt_dlp
-from config import YOUTUBE_IMG_URL
+from config import YOUTUBE_IMG_URL, BRAND_IMAGE
 
 # Constants
 CACHE_DIR = "cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
-_FALLBACK_THUMB = "SHUKLAMUSIC/assets/fallback_thumb.jpg"
+_FALLBACK_THUMB = BRAND_IMAGE
 
 PANEL_W, PANEL_H = 763, 545
 PANEL_X = (1280 - PANEL_W) // 2
@@ -89,7 +89,7 @@ async def get_thumb(videoid: str) -> str:
     if os.path.exists(cache_path):
         return cache_path
 
-    title = "Rosumi Music Track"
+    title = "Baddie Music Track"
     thumbnail = f"https://i.ytimg.com/vi/{videoid}/hqdefault.jpg"
     duration = "03:30"
     views = "1.2M views"
@@ -181,7 +181,8 @@ async def get_thumb(videoid: str) -> str:
             return _FALLBACK_THUMB
 
     # Create base image
-    base = Image.open(thumb_path).resize((1280, 720)).convert("RGBA")
+    # Use the shared Baddie Music artwork for every generated play/vplay card.
+    base = Image.open(BRAND_IMAGE).resize((1280, 720)).convert("RGBA")
     bg = ImageEnhance.Brightness(base.filter(ImageFilter.BoxBlur(10))).enhance(0.6)
 
     # Frosted glass panel
@@ -208,12 +209,12 @@ async def get_thumb(videoid: str) -> str:
     draw.text((TITLE_X, TITLE_Y), trim_to_width(title, title_font, MAX_TITLE_WIDTH), fill="black", font=title_font)
     draw.text((META_X, META_Y), f"YouTube | {views}", fill="black", font=regular_font)
 
-    # MADE BY-DARKPARADISE watermark — right bottom corner
+    # BADDIE MUSIC watermark — right bottom corner
     try:
         brand_font = ImageFont.truetype("SHUKLAMUSIC/assets/assets/font2.ttf", 22)
     except OSError:
         brand_font = regular_font
-    brand_text = "MADE BY-DARKPARADISE\u2764\ufe0f\u200d\U0001f525"
+    brand_text = "BADDIE MUSIC \u2764\ufe0f\u200d\U0001f525"
     brand_w = int(brand_font.getlength(brand_text)) if hasattr(brand_font, 'getlength') else 230
     brand_x = 1280 - brand_w - 18
     brand_y = 720 - 42

@@ -21,7 +21,7 @@ from SHUKLAMUSIC.core.call import SHUKLA
 from SHUKLAMUSIC.utils import bot_sys_stats
 from SHUKLAMUSIC.utils.decorators.language import language
 from SHUKLAMUSIC.utils.inline import supp_markup
-from config import BANNED_USERS, PING_VIDEO_URL
+from config import BANNED_USERS, PING_IMG_URL
 from SHUKLAMUSIC.utils.branding import BRAND_LINK, POWERED_BY
 import random
 
@@ -30,10 +30,9 @@ import random
 @language
 async def ping_com(client, message: Message, _):
     start = datetime.now()
-    response = await message.reply_video(
-        PING_VIDEO_URL,
+    response = await message.reply_photo(
+        PING_IMG_URL,
         caption=f"{_['ping_1'].format(app.mention)}\n\n{POWERED_BY}",
-        supports_streaming=True,
     )
     pytgping = await SHUKLA.ping()
     UP, CPU, RAM, DISK = await bot_sys_stats()

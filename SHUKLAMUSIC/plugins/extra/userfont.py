@@ -67,7 +67,7 @@ FONT_OPTIONS = [
     ("inverted",     "ᴉnʌǝɹʇǝp"),
 ]
 
-# Preview strings — "DARK PARADISE" in each font style
+# Preview strings — "HADES" in each font style
 FONT_PREVIEW = {
     "typewriter":  "𝙳𝙰𝚁𝙺 𝙿𝙰𝚁𝙰𝙳𝙸𝚂𝙴",
     "outline":     "𝕯𝕬𝕽𝕶 𝕻𝕬𝕽𝕬𝕯𝕴𝕾𝕰",
@@ -109,7 +109,7 @@ FONT_PREVIEW = {
     "strike":      "D̶a̶r̶k̶ P̶a̶r̶a̶d̶i̶s̶e̶",
     "frozen":      "D༙a༙r༙k༙ P༙a༙r༙a༙d༙i༙s༙e༙",
     "fullwidth":   "Ｄａｒｋ Ｐａｒａｄｉｓｅ",
-    "inverted":    "Dark Paradise",
+    "inverted":    "Hades",
 }
 
 # ── Custom font transformers for non-library fonts ───────────────────────────
@@ -182,9 +182,9 @@ def _font_menu_keyboard(page: int = 1):
 def _font_menu_text(current_font, page: int = 1) -> str:
     preview = FONT_PREVIEW.get(current_font, "ᴅᴀʀᴋ ᴘᴀʀᴀᴅɪsᴇ")
     if current_font == "fullwidth":
-        preview = apply_custom_font("Dark Paradise", "fullwidth")
+        preview = apply_custom_font("Hades", "fullwidth")
     elif current_font == "inverted":
-        preview = apply_custom_font("Dark Paradise", "inverted")
+        preview = apply_custom_font("Hades", "inverted")
     current_label = next((lbl for k, lbl in FONT_OPTIONS if k == current_font), "Default")
     total = len(FONT_OPTIONS)
     return (
@@ -278,9 +278,9 @@ async def set_user_font_cb(_, cq: CallbackQuery):
         )
         preview = FONT_PREVIEW.get(font_key, font_key)
         if font_key == "fullwidth":
-            preview = apply_custom_font("Dark Paradise", "fullwidth")
+            preview = apply_custom_font("Hades", "fullwidth")
         elif font_key == "inverted":
-            preview = apply_custom_font("Dark Paradise", "inverted")
+            preview = apply_custom_font("Hades", "inverted")
         await cq.answer(f"✅ Font set!\n{preview}", show_alert=True)
         current = font_key
 
