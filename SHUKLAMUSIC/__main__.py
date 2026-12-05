@@ -85,6 +85,61 @@ async def _acquire_single_instance_lock():
         pass
 
 
+async def _start_optional_services():
+    """Start assistants and voice services without blocking bot commands."""
+    try:
+        await userbot.start()
+    except Exception as ex:
+        LOGGER("SHUKLAMUSIC").error(
+            f"Assistant startup failed; bot commands remain available: {type(ex).__name__}: {ex}"
+        )
+        return
+    try:
+        if config.STRING1 and getattr(userbot.one, "id", None):
+            try:
+                await app.add_chat_members(config.LOGGER_ID, userbot.one.id)
+            except Exception:
+                try:
+                    inv = await app.export_chat_invite_link(config.LOGGER_ID)
+                    if inv:
+                        await userbot.one.join_chat(inv)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    if not getattr(app, "startup_log_sent", False):
+        startup_text = (
+            f"<u><b>» {app.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"
+            f"ɪᴅ : <code>{app.id}</code>\n"
+            f"ɴᴀᴍᴇ : {app.name}\n"
+            f"ᴜsᴇʀɴᴀᴍᴇ : @{app.username}"
+        )
+        try:
+            await app.send_message(config.LOGGER_ID, startup_text)
+            app.startup_log_sent = True
+        except Exception:
+            pass
+    try:
+        await SHUKLA.start()
+        try:
+            await SHUKLA.stream_call("https://te.legra.ph/file/29f784eb49d230ab62e9e.mp4")
+        except NoActiveGroupCall:
+            LOGGER("SHUKLAMUSIC").warning("No active voice chat in LOGGER_ID; startup audio skipped.")
+        except Exception:
+            pass
+        await SHUKLA.decorators()
+        await initialize_vc_logger()
+        try:
+            from SHUKLAMUSIC.plugins.sudo.addsession import restore_dynamic_sessions
+            await restore_dynamic_sessions()
+        except Exception:
+            pass
+    except Exception as ex:
+        LOGGER("SHUKLAMUSIC").error(
+            f"Voice service startup failed; bot commands remain available: {type(ex).__name__}: {ex}"
+        )
+
+
 async def init():
     await _acquire_single_instance_lock()
     # Start the health/keep-alive server first so platform health checks pass
@@ -134,58 +189,20 @@ async def init():
                 LOGGER("SHUKLAMUSIC").error(f"Bot login failed ({err}). Retrying in 30s...")
             await asyncio.sleep(60 if "AUTH_KEY_DUPLICATED" in err.upper() else 30)
     for all_module in ALL_MODULES:
-        importlib.import_module("SHUKLAMUSIC.plugins" + all_module)
-    LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
-    await register_bot_commands()
-    await userbot.start()
-    try:
-        if config.STRING1 and getattr(userbot.one, "id", None):
-            try:
-                await app.add_chat_members(config.LOGGER_ID, userbot.one.id)
-            except Exception:
-                try:
-                    inv = await app.export_chat_invite_link(config.LOGGER_ID)
-                    if inv:
-                        await userbot.one.join_chat(inv)
-                except Exception:
-                    pass
-    except Exception:
-        pass
-    if not getattr(app, "startup_log_sent", False):
-        startup_text = (
-            f"<u><b>» {app.mention} ʙᴏᴛ sᴛᴀʀᴛᴇᴅ :</b></u>\n\n"
-            f"ɪᴅ : <code>{app.id}</code>\n"
-            f"ɴᴀᴍᴇ : {app.name}\n"
-            f"ᴜsᴇʀɴᴀᴍᴇ : @{app.username}"
-        )
         try:
-            await app.send_message(config.LOGGER_ID, startup_text)
-            app.startup_log_sent = True
-        except Exception:
-            try:
-                if config.STRING1:
-                    await userbot.one.send_message(config.LOGGER_ID, startup_text)
-                    app.startup_log_sent = True
-            except Exception as ex:
-                LOGGER("SHUKLAMUSIC").warning(f"Startup LOGGER_ID fallback also skipped: {ex}")
-    await SHUKLA.start()
+            importlib.import_module("SHUKLAMUSIC.plugins" + all_module)
+        except Exception as ex:
+            LOGGER("SHUKLAMUSIC.plugins").error(
+                f"Plugin {all_module} failed to load; continuing with other commands: "
+                f"{type(ex).__name__}: {ex}"
+            )
+    LOGGER("SHUKLAMUSIC.plugins").info("All Features Loaded!")
     try:
-        await SHUKLA.stream_call("https://te.legra.ph/file/29f784eb49d230ab62e9e.mp4")
-    except NoActiveGroupCall:
-        LOGGER("SHUKLAMUSIC").error(
-            "No active voice chat in LOGGER_ID; continuing without startup audio."
-        )
-    except:
-        pass
-    await SHUKLA.decorators()
-    await initialize_vc_logger()
-    # Restore any dynamic sessions added via /addsession
-    try:
-        from SHUKLAMUSIC.plugins.sudo.addsession import restore_dynamic_sessions
-        await restore_dynamic_sessions()
-    except Exception:
-        pass
-    LOGGER("SHUKLAMUSIC").info("Bot fully started!")
+        await asyncio.wait_for(register_bot_commands(), timeout=15)
+    except Exception as ex:
+        LOGGER("SHUKLAMUSIC").warning(f"Command menu registration skipped: {type(ex).__name__}: {ex}")
+    asyncio.create_task(_start_optional_services(), name="optional-voice-services")
+    LOGGER("SHUKLAMUSIC").info("Bot command handlers are ready; assistant services are starting in background.")
     await idle()
     await app.stop()
     await userbot.stop()

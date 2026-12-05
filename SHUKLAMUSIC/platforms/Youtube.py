@@ -1447,6 +1447,18 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
+        # Direct links already identify the video; oEmbed resolves their title
+        # and thumbnail with one request instead of two YouTube Data API calls.
+        if _youtube_video_id(link):
+            direct = await _oembed_track(link)
+            if direct:
+                return (
+                    direct["title"],
+                    direct["duration_min"],
+                    0,
+                    direct["thumb"],
+                    direct["vidid"],
+                )
         # ── 1. YouTube Data API v3 ─────────────────────────────────────────────
         api_results = await _yt_api_search(link, max_results=1)
         if api_results:
@@ -1811,6 +1823,10 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
+        if _youtube_video_id(link):
+            direct = await _oembed_track(link)
+            if direct:
+                return direct, direct["vidid"]
 
         # ── 1. YouTube Data API v3 (fastest, most reliable) ───────────────────
         api_results = await _yt_api_search(link, max_results=1)
