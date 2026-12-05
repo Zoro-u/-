@@ -96,7 +96,7 @@ def private_panel(_):
         [
             InlineKeyboardButton(
                 text=_["S_B_7"],
-                url=config.UPSTREAM_REPO,
+                url=f"https://t.me/{app.username}?start=help",
                 style=ButtonStyle.PRIMARY,
             )
         ],
