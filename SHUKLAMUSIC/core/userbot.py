@@ -18,6 +18,24 @@ assistants = []
 assistantids = []
 
 
+async def _close_client(client):
+    """Best-effort shutdown so a failed session never leaves a live connection."""
+    if client is None:
+        return
+    for method_name in ("stop", "disconnect"):
+        method = getattr(client, method_name, None)
+        if method is None:
+            continue
+        try:
+            result = method()
+            if result is not None:
+                await result
+        except Exception:
+            pass
+        if not getattr(client, "is_connected", False):
+            break
+
+
 class Userbot(Client):
     def __init__(self):
         self.one = Client(
@@ -148,6 +166,11 @@ class Userbot(Client):
                 LOGGER(__name__).error(
                     f"Assistant Account 1 candidate ({src_label}) failed ({err_name}: {ex})"
                 )
+                # Pyrogram may have connected before raising (notably during a
+                # duplicate-auth-key response). Always close that candidate
+                # before trying another session, otherwise the next candidate
+                # can race the old connection in the same process.
+                await _close_client(self.one)
                 if slot is not None and any(
                     k in f"{err_name} {ex}".upper()
                     for k in ("DUPLICATED", "REVOKED", "UNREGISTERED", "DEACTIVATED", "EXPIRED")
@@ -291,20 +314,8 @@ class Userbot(Client):
 
     async def stop(self):
         LOGGER(__name__).info(f"Stopping Assistants...")
-        try:
-            if config.STRING1:
-                await self.one.stop()
-            if config.STRING2:
-                await self.two.stop()
-            if config.STRING3:
-                await self.three.stop()
-            if config.STRING4:
-                await self.four.stop()
-            if config.STRING5:
-                await self.five.stop()
-            if config.STRING6:
-                await self.six.stop()
-            if config.STRING7:
-                await self.seven.stop()
-        except:
-            pass
+        for client in (
+            self.one, self.two, self.three, self.four,
+            self.five, self.six, self.seven,
+        ):
+            await _close_client(client)

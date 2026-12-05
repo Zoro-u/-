@@ -270,26 +270,33 @@ async function _doStartOrRestartBot() {
 
   const pyExec = await ensurePythonEnv();
 
-  // Gracefully stop any existing bot process RIGHT BEFORE spawning the new one so two instances never overlap
+  // Gracefully stop the previous child and wait for it to exit before spawning
+  // the replacement. Telegram returns 406 AUTH_KEY_DUPLICATED when the old
+  // process is still connected while the new process logs in with the same
+  // assistant session.
   if (botProcess) {
     try {
       pushLog(`Stopping previous bot process (PID ${botProcess.pid})...`);
       botProcess.kill("SIGTERM");
     } catch {}
+    await new Promise<void>((resolve) => {
+      const child = botProcess;
+      if (!child || child.exitCode !== null) return resolve();
+      const timer = setTimeout(() => {
+        try {
+          pushLog(`Previous bot did not exit after 15s; terminating PID ${child.pid}.`);
+          child.kill("SIGKILL");
+        } catch {}
+        resolve();
+      }, 15000);
+      child.once("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
     botProcess = null;
     state.pid = null;
   }
-  await new Promise<void>((resolve) => {
-    const term = spawn("pkill", ["-TERM", "-f", "SHUKLAMUSIC"]);
-    term.on("close", () => resolve());
-    term.on("error", () => resolve());
-  });
-  await new Promise((r) => setTimeout(r, 1200));
-  await new Promise<void>((resolve) => {
-    const killer = spawn("pkill", ["-9", "-f", "SHUKLAMUSIC"]);
-    killer.on("close", () => resolve());
-    killer.on("error", () => resolve());
-  });
 
   const latestEnvMap = readEnvMap();
   const finalSession = (latestEnvMap.STRING_SESSION || process.env.STRING_SESSION || "").trim();

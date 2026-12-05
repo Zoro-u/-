@@ -90,6 +90,8 @@ async def _start_dynamic_client(session_string: str, slot: int) -> tuple[bool, s
     Returns (success, info_text).
     """
     name = f"SHUKLAAss_dyn_{slot}"
+    client = None
+    call_client = None
     try:
         client = Client(
             name=name,
@@ -146,6 +148,23 @@ async def _start_dynamic_client(session_string: str, slot: int) -> tuple[bool, s
 
         return True, f"{me.mention} (@{me.username or 'N/A'}) | ID: <code>{me.id}</code>"
     except Exception as e:
+        # A duplicate/revoked session can fail after Pyrogram has opened a
+        # transport. Close both layers before returning so a later replacement
+        # session cannot race this half-started client.
+        try:
+            if call_client is not None:
+                await call_client.stop()
+        except Exception:
+            pass
+        try:
+            if client is not None:
+                await client.stop()
+        except Exception:
+            try:
+                if client is not None:
+                    await client.disconnect()
+            except Exception:
+                pass
         return False, f"{type(e).__name__}: {e}"
 
 
