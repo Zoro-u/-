@@ -27,8 +27,8 @@ BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 
 # Bot and owner info
 OWNER_USERNAME = getenv("OWNER_USERNAME", "Dark_ParadiseX").lstrip("@")
-BOT_USERNAME = getenv("BOT_USERNAME", "RosumiMusicBot").lstrip("@")
-BOT_NAME = getenv("BOT_NAME", "ʀᴏsᴜᴍɪ ᴍᴜsɪᴄ ʙᴏᴛ")
+BOT_USERNAME = getenv("BOT_USERNAME", "BaddieMusicBot").lstrip("@")
+BOT_NAME = getenv("BOT_NAME", "𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖")
 ASSUSERNAME = getenv("ASSUSERNAME", "").lstrip("@")
 
 # AI Chatbot
@@ -158,7 +158,7 @@ SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "https://files.catbox.mo
 SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "https://files.catbox.moe/qlq89x.jpg")
 GAME_BACKGROUND_URL = getenv("GAME_BACKGROUND_URL", "https://files.catbox.moe/apbxin.jpg")
 WELCOME_BACKGROUND_URL = getenv("WELCOME_BACKGROUND_URL", "https://files.catbox.moe/a86v1l.png")
-BRAND_NAME = getenv("BRAND_NAME", "𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄❤️‍🔥")
+BRAND_NAME = getenv("BRAND_NAME", "𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖")
 MUST_JOIN = getenv("MUST_JOIN", "")
 
 

@@ -368,15 +368,13 @@ async def start_pm(client, message: Message, _):
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>ᴅɪηɢ ᴅᴏηɢ...❤️‍🔥</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝚁𝙾𝚂𝚄𝙼𝙸")
+        await loading_1.edit_text("<b>𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝗥𝗢𝗦𝗨𝗠𝗜 𝗠𝗨𝗦𝗜𝗖")
+        await loading_1.edit_text("<b>𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖 ❤️‍🔥</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("𝑅𝑜𝓈𝓊𝓂𝒾 𝑀𝓊𝓈𝒾𝒸 𝐵𝑜𝓉")
+        await loading_1.edit_text("<b>𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖 🚀</b>")
         await asyncio.sleep(0.3)
-        await loading_1.edit_text("ℜ𝔬𝔰𝔲𝔪𝔦 𝔐𝔲𝔰𝔦𝔠 ♪")
-        await asyncio.sleep(0.3)
-        await loading_1.edit_text("<b>𝐃 𝚲 𝐑 𝐊  𝚸 𝚲 𝐑 𝚲 𝐃 𝚰 𝐒 𝐄 ❤️‍🔥 🚀</b>")
+        await loading_1.edit_text("<b>👑 𝗢𝗪𝗡𝗘𝗥 👑</b>")
         await asyncio.sleep(0.3)
         await loading_1.edit_text("<b>sᴛᴀʀᴛᴇᴅ!🚀</b>")
         await asyncio.sleep(0.3)
@@ -530,7 +528,7 @@ async def start_pm(client, message: Message, _):
                 dl_type = parts[1] if len(parts) == 2 else "a"
                 powered = f"✦ {POWERED_BY} — <a href='{BRAND_LINK}'>@{config.OWNER_USERNAME.lstrip('@')}</a>"
                 yt_url  = f"https://www.youtube.com/watch?v={vidid}"
-                track_title = await _resolve_track_title(vidid) or "Rosumi Music Track"
+                track_title = await _resolve_track_title(vidid) or "Baddie Music Track"
 
                 if dl_type == "v":
                     out_file = await download_video(yt_url, title_hint=track_title)
@@ -557,7 +555,7 @@ async def start_pm(client, message: Message, _):
                         chat_id=message.chat.id,
                         audio=out_file,
                         title=track_title,
-                        performer="Rosumi Music Bot",
+                        performer="BADDIE MUSIC",
                         caption=f"🎵 <b>{track_title}</b>\n\n{powered}",
                     )
             except Exception:
