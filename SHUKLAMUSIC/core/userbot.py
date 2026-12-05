@@ -210,7 +210,11 @@ class Userbot(Client):
                 LOGGER(__name__).error(f"Assistant Account 2 failed to start: {ex}")
 
         if config.STRING3:
-            await self.three.start()
+            try:
+                await self.three.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 3 failed to start: {type(ex).__name__}: {ex}")
+                return
             try:
                 await self.three.join_chat("Hadesleague")
                 await self.three.join_chat("Hadesleague")
@@ -231,7 +235,11 @@ class Userbot(Client):
             LOGGER(__name__).info(f"Assistant Three Started as {self.three.name}")
 
         if config.STRING4:
-            await self.four.start()
+            try:
+                await self.four.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 4 failed to start: {type(ex).__name__}: {ex}")
+                return
             try:
                 await self.four.join_chat("Hadesleague")
                 await self.four.join_chat("Hadesleague")
@@ -252,7 +260,11 @@ class Userbot(Client):
             LOGGER(__name__).info(f"Assistant Four Started as {self.four.name}")
 
         if config.STRING5:
-            await self.five.start()
+            try:
+                await self.five.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 5 failed to start: {type(ex).__name__}: {ex}")
+                return
             try:
                 await self.five.join_chat("Hadesleague")
                 await self.five.join_chat("Hadesleague")
@@ -273,7 +285,11 @@ class Userbot(Client):
             LOGGER(__name__).info(f"Assistant Five Started as {self.five.name}")
 
         if config.STRING6:
-            await self.six.start()
+            try:
+                await self.six.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 6 failed to start: {type(ex).__name__}: {ex}")
+                return
             try:
                 await self.six.join_chat("Hadesleague")
             except:
@@ -293,7 +309,11 @@ class Userbot(Client):
             LOGGER(__name__).info(f"Assistant Six Started as {self.six.name}")
 
         if config.STRING7:
-            await self.seven.start()
+            try:
+                await self.seven.start()
+            except Exception as ex:
+                LOGGER(__name__).error(f"Assistant Account 7 failed to start: {type(ex).__name__}: {ex}")
+                return
             try:
                 await self.seven.join_chat("Hadesleague")
             except:
