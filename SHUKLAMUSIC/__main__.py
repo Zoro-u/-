@@ -10,7 +10,7 @@ from pyrogram import idle
 from pytgcalls.exceptions import NoActiveGroupCall
 import config
 from SHUKLAMUSIC import LOGGER, app, userbot
-from SHUKLAMUSIC.core.call import SHUKLA
+from SHUKLAMUSIC.core.call import SHUKLA, call_ready
 from SHUKLAMUSIC.misc import sudo
 from SHUKLAMUSIC.plugins import ALL_MODULES
 from SHUKLAMUSIC.utils.database import get_banned_users, get_gbanned
@@ -90,6 +90,7 @@ async def _start_optional_services():
     try:
         await userbot.start()
     except Exception as ex:
+        call_ready.set()
         LOGGER("SHUKLAMUSIC").error(
             f"Assistant startup failed; bot commands remain available: {type(ex).__name__}: {ex}"
         )

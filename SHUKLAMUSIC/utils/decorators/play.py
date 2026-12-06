@@ -136,6 +136,18 @@ def PlayWrapper(command):
             fplay = None
 
         if not await is_active_chat(chat_id):
+            from SHUKLAMUSIC.core.userbot import assistant_ready, assistants
+            from SHUKLAMUSIC.core.call import call_ready
+            if not assistants and not assistant_ready.is_set():
+                try:
+                    await asyncio.wait_for(assistant_ready.wait(), timeout=15)
+                except asyncio.TimeoutError:
+                    pass
+            if assistants and not call_ready.is_set():
+                try:
+                    await asyncio.wait_for(call_ready.wait(), timeout=15)
+                except asyncio.TimeoutError:
+                    pass
             userbot = await get_assistant(chat_id)
             if not userbot:
                 try:

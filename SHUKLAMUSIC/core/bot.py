@@ -75,46 +75,21 @@ def _save_bot_session_to_env(token_prefix: str, session_str: str):
 
 class SHUKLA(Client):
     def __init__(self):
-        import os
         LOGGER(__name__).info("Starting Bot...")
-        token = config.BOT_TOKEN or ""
-        token_prefix = token[:16]
-        saved_prefix = os.environ.get("BOT_SESSION_PREFIX", "")
-        saved_session = os.environ.get("BOT_SESSION_STRING", "")
-
-        if saved_session and saved_prefix == token_prefix:
-            super().__init__(
-                name="BaddieMusicBot",
-                api_id=config.API_ID,
-                api_hash=config.API_HASH,
-                session_string=saved_session,
-                in_memory=True,
-                max_concurrent_transmissions=7,
-            )
-        else:
-            super().__init__(
-                name="BaddieMusicBot",
-                api_id=config.API_ID,
-                api_hash=config.API_HASH,
-                bot_token=config.BOT_TOKEN,
-                in_memory=True,
-                max_concurrent_transmissions=7,
-            )
+        # Always use the current BOT_TOKEN.  Reusing a persisted bot session
+        # can leave the deployment connected with an old token/session pair;
+        # Telegram then accepts the process but delivers no command updates.
+        super().__init__(
+            name="BaddieMusicBot",
+            api_id=config.API_ID,
+            api_hash=config.API_HASH,
+            bot_token=config.BOT_TOKEN,
+            in_memory=True,
+            max_concurrent_transmissions=7,
+        )
 
     async def start(self):
-        import os
         await super().start()
-        try:
-            token = config.BOT_TOKEN or ""
-            token_prefix = token[:16]
-            if os.environ.get("BOT_SESSION_PREFIX") != token_prefix:
-                exported = await self.export_session_string()
-                if exported:
-                    os.environ["BOT_SESSION_PREFIX"] = token_prefix
-                    os.environ["BOT_SESSION_STRING"] = exported
-                    _save_bot_session_to_env(token_prefix, exported)
-        except Exception:
-            pass
 
         me = await self.get_me()
 

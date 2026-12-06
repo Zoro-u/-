@@ -12,10 +12,12 @@
 # ❤️ Made with dedication and love by ItzShukla
 # -----------------------------------------------
 from pyrogram import Client
+import asyncio
 import config
 from ..logging import LOGGER
 assistants = []
 assistantids = []
+assistant_ready = asyncio.Event()
 
 
 async def _close_client(client):
@@ -116,6 +118,8 @@ class Userbot(Client):
 
     async def start(self):
         LOGGER(__name__).info("Starting Assistants...")
+        assistants.clear()
+        assistantids.clear()
         candidates = []
         seen = set()
 
@@ -214,6 +218,7 @@ class Userbot(Client):
                 await self.three.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"Assistant Account 3 failed to start: {type(ex).__name__}: {ex}")
+                assistant_ready.set()
                 return
             try:
                 await self.three.join_chat("Hadesleague")
@@ -239,6 +244,7 @@ class Userbot(Client):
                 await self.four.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"Assistant Account 4 failed to start: {type(ex).__name__}: {ex}")
+                assistant_ready.set()
                 return
             try:
                 await self.four.join_chat("Hadesleague")
@@ -264,6 +270,7 @@ class Userbot(Client):
                 await self.five.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"Assistant Account 5 failed to start: {type(ex).__name__}: {ex}")
+                assistant_ready.set()
                 return
             try:
                 await self.five.join_chat("Hadesleague")
@@ -289,6 +296,7 @@ class Userbot(Client):
                 await self.six.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"Assistant Account 6 failed to start: {type(ex).__name__}: {ex}")
+                assistant_ready.set()
                 return
             try:
                 await self.six.join_chat("Hadesleague")
@@ -313,6 +321,7 @@ class Userbot(Client):
                 await self.seven.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"Assistant Account 7 failed to start: {type(ex).__name__}: {ex}")
+                assistant_ready.set()
                 return
             try:
                 await self.seven.join_chat("Hadesleague")
@@ -331,6 +340,8 @@ class Userbot(Client):
             self.seven.username = self.seven.me.username
             assistantids.append(self.seven.id)
             LOGGER(__name__).info(f"Assistant Seven Started as {self.seven.name}")
+
+        assistant_ready.set()
 
     async def stop(self):
         LOGGER(__name__).info(f"Stopping Assistants...")

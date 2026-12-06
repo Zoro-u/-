@@ -63,6 +63,7 @@ from strings import get_string
 
 autoend = {}
 counter = {}
+call_ready = asyncio.Event()
 
 async def _clear_(chat_id: int):
     db[chat_id] = []
@@ -931,6 +932,7 @@ class Call(PyTgCalls):
                 await client.start()
             except Exception as ex:
                 LOGGER(__name__).error(f"PyTgCalls client {idx} failed to start ({type(ex).__name__}: {ex})")
+        call_ready.set()
 
     async def decorators(self):
         from SHUKLAMUSIC.core.userbot import assistants
