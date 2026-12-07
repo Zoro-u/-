@@ -26,7 +26,7 @@ API_HASH = getenv("API_HASH") or getenv("TELEGRAM_API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN") or getenv("TELEGRAM_BOT_TOKEN")
 
 # Bot and owner info
-OWNER_USERNAME = getenv("OWNER_USERNAME", "hades").lstrip("@")
+OWNER_USERNAME = getenv("OWNER_USERNAME", "ikhades").lstrip("@")
 BOT_USERNAME = getenv("BOT_USERNAME", "BaddieMusicBot").lstrip("@")
 BOT_NAME = getenv("BOT_NAME", "𝗕𝗔𝗗𝗗𝗜𝗘 𝗠𝗨𝗦𝗜𝗖")
 ASSUSERNAME = getenv("ASSUSERNAME", "").lstrip("@")
